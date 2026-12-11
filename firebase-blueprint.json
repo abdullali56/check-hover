@@ -1,0 +1,233 @@
+{
+  "entities": {
+    "LockedRule": {
+      "title": "LockedRule",
+      "description": "Protected intentional DXB OPS operational behavior rule",
+      "type": "object",
+      "properties": {
+        "ruleId": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "module": { "type": "string" },
+        "potentialImpact": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "isReadOnly": { "type": "boolean" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["ruleId", "name", "description", "module", "isReadOnly", "active"]
+    },
+    "BugLog": {
+      "title": "BugLog",
+      "description": "DXB OPS tracked diagnostic bug record",
+      "type": "object",
+      "properties": {
+        "bugId": { "type": "string" },
+        "date": { "type": "string" },
+        "time": { "type": "string" },
+        "module": { "type": "string" },
+        "component": { "type": "string" },
+        "input": { "type": "string" },
+        "expectedResult": { "type": "string" },
+        "actualResult": { "type": "string" },
+        "rootCause": { "type": "string" },
+        "severity": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
+        "status": { "type": "string", "enum": ["Open", "Analyzing", "Fix Proposed", "Testing", "Verified", "Closed", "Rejected", "Reopened"] },
+        "createdDate": { "type": "string" },
+        "lastUpdated": { "type": "string" },
+        "timesReported": { "type": "number" },
+        "timesReproduced": { "type": "number" },
+        "timesFixed": { "type": "number" },
+        "timesReopened": { "type": "number" }
+      },
+      "required": ["bugId", "module", "component", "expectedResult", "actualResult", "status", "severity"]
+    },
+    "ImprovementLog": {
+      "title": "ImprovementLog",
+      "description": "DXB OPS enhancement request record",
+      "type": "object",
+      "properties": {
+        "improvementId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "module": { "type": "string" },
+        "status": { "type": "string", "enum": ["Requested", "Planned", "Implemented", "Rejected"] },
+        "requestedBy": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["improvementId", "title", "module", "status"]
+    },
+    "ChangeLog": {
+      "title": "ChangeLog",
+      "description": "System modification audit log entry",
+      "type": "object",
+      "properties": {
+        "changeId": { "type": "string" },
+        "version": { "type": "string" },
+        "date": { "type": "string" },
+        "time": { "type": "string" },
+        "module": { "type": "string" },
+        "reason": { "type": "string" },
+        "modifiedFeatures": { "type": "string" },
+        "verificationResult": { "type": "string", "enum": ["PASS", "FAIL", "PENDING"] },
+        "verifiedBy": { "type": "string" }
+      },
+      "required": ["changeId", "version", "date", "module", "reason", "verificationResult"]
+    },
+    "RegressionRule": {
+      "title": "RegressionRule",
+      "description": "Automated regression prevention rule linked to fixed bugs",
+      "type": "object",
+      "properties": {
+        "ruleId": { "type": "string" },
+        "linkedBugId": { "type": "string" },
+        "fixedIssue": { "type": "string" },
+        "protectionRule": { "type": "string" },
+        "module": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "WARNING", "TRIGGERED"] },
+        "violationCount": { "type": "number" }
+      },
+      "required": ["ruleId", "linkedBugId", "protectionRule", "module", "status"]
+    },
+    "VerificationResult": {
+      "title": "VerificationResult",
+      "description": "One-click validation test run record",
+      "type": "object",
+      "properties": {
+        "verificationId": { "type": "string" },
+        "testName": { "type": "string" },
+        "testInputs": { "type": "string" },
+        "expectedOutput": { "type": "string" },
+        "actualOutput": { "type": "string" },
+        "result": { "type": "string", "enum": ["PASS", "FAIL"] },
+        "testDate": { "type": "string" },
+        "tester": { "type": "string" },
+        "module": { "type": "string" }
+      },
+      "required": ["verificationId", "testName", "expectedOutput", "actualOutput", "result", "testDate"]
+    },
+    "ThemeDiagnostic": {
+      "title": "ThemeDiagnostic",
+      "description": "Continuous scan result for DXB OPS Dark theme compliance",
+      "type": "object",
+      "properties": {
+        "diagnosticId": { "type": "string" },
+        "componentName": { "type": "string" },
+        "currentColor": { "type": "string" },
+        "expectedToken": { "type": "string" },
+        "result": { "type": "string", "enum": ["PASS", "LEAKAGE_DETECTED", "FIXED"] },
+        "details": { "type": "string" },
+        "lastScanned": { "type": "string" }
+      },
+      "required": ["diagnosticId", "componentName", "currentColor", "expectedToken", "result"]
+    },
+    "AutoPairDiagnostic": {
+      "title": "AutoPairDiagnostic",
+      "description": "Auto Pair engine diagnostic test record",
+      "type": "object",
+      "properties": {
+        "diagnosticId": { "type": "string" },
+        "inputPair": { "type": "string" },
+        "detectedType": { "type": "string" },
+        "destinationResolved": { "type": "string" },
+        "flightsTouched": { "type": "boolean" },
+        "result": { "type": "string", "enum": ["PASS", "FAIL"] },
+        "notes": { "type": "string" },
+        "timestamp": { "type": "string" }
+      },
+      "required": ["diagnosticId", "inputPair", "result"]
+    },
+    "SystemHealth": {
+      "title": "SystemHealth",
+      "description": "Aggregated DXB OPS health snapshot",
+      "type": "object",
+      "properties": {
+        "healthId": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPTIMAL", "WARNING", "DEGRADED"] },
+        "openBugsCount": { "type": "number" },
+        "resolvedBugsCount": { "type": "number" },
+        "lockedRulesCount": { "type": "number" },
+        "regressionAlertsCount": { "type": "number" },
+        "themeCompliancePct": { "type": "number" },
+        "lastAuditTimestamp": { "type": "string" }
+      },
+      "required": ["healthId", "status", "lastAuditTimestamp"]
+    },
+    "AdminAction": {
+      "title": "AdminAction",
+      "description": "Log of admin action taken in developer mode",
+      "type": "object",
+      "properties": {
+        "actionId": { "type": "string" },
+        "adminUser": { "type": "string" },
+        "actionType": { "type": "string", "enum": ["ANALYZE", "FIX", "VERIFY", "CLOSE", "REOPEN", "ROLLBACK", "OVERRIDE"] },
+        "targetId": { "type": "string" },
+        "details": { "type": "string" },
+        "timestamp": { "type": "string" }
+      },
+      "required": ["actionId", "actionType", "timestamp"]
+    },
+    "Screenshot": {
+      "title": "Screenshot",
+      "description": "Component snapshot or UI capture record",
+      "type": "object",
+      "properties": {
+        "screenshotId": { "type": "string" },
+        "componentName": { "type": "string" },
+        "activeTheme": { "type": "string" },
+        "inputValues": { "type": "string" },
+        "outputValues": { "type": "string" },
+        "systemVersion": { "type": "string" },
+        "timestamp": { "type": "string" }
+      },
+      "required": ["screenshotId", "componentName", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/lockedRules/{ruleId}": {
+      "schema": { "$ref": "#/entities/LockedRule" },
+      "description": "Protected intentional operational rules"
+    },
+    "/bugLogs/{bugId}": {
+      "schema": { "$ref": "#/entities/BugLog" },
+      "description": "Tracked bug records and diagnostics"
+    },
+    "/improvements/{improvementId}": {
+      "schema": { "$ref": "#/entities/ImprovementLog" },
+      "description": "Enhancement requests and statuses"
+    },
+    "/changeLogs/{changeId}": {
+      "schema": { "$ref": "#/entities/ChangeLog" },
+      "description": "Audited version modification history"
+    },
+    "/regressionRules/{ruleId}": {
+      "schema": { "$ref": "#/entities/RegressionRule" },
+      "description": "Automated regression prevention guards"
+    },
+    "/verificationResults/{verificationId}": {
+      "schema": { "$ref": "#/entities/VerificationResult" },
+      "description": "One-click validation test results"
+    },
+    "/themeDiagnostics/{diagnosticId}": {
+      "schema": { "$ref": "#/entities/ThemeDiagnostic" },
+      "description": "Theme compliance and leakage scan logs"
+    },
+    "/autoPairDiagnostics/{diagnosticId}": {
+      "schema": { "$ref": "#/entities/AutoPairDiagnostic" },
+      "description": "Auto Pair engine verification logs"
+    },
+    "/systemHealth/{healthId}": {
+      "schema": { "$ref": "#/entities/SystemHealth" },
+      "description": "Overall operational system health status"
+    },
+    "/adminActions/{actionId}": {
+      "schema": { "$ref": "#/entities/AdminAction" },
+      "description": "Admin developer mode actions log"
+    },
+    "/screenshots/{screenshotId}": {
+      "schema": { "$ref": "#/entities/Screenshot" },
+      "description": "Component snapshots captured by admin"
+    }
+  }
+}

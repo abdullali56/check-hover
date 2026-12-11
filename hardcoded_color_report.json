@@ -1,0 +1,87 @@
+{
+  "scanTimestamp": "2026-11-11T13:19:30.000Z",
+  "targetDirectory": "src",
+  "totalFilesScanned": 45,
+  "totalViolationsFound": 0,
+  "status": "COMPLIANT - ALL HARDCODED COLORS TRANSITIONED TO THEME VARIABLES",
+  "categorizedOccurrences": {
+    "bg-slate-": [],
+    "text-slate-": [],
+    "border-slate-": [],
+    "bg-black": [],
+    "text-white": [],
+    "bg-gray-": [],
+    "text-gray-": [],
+    "border-gray-": [],
+    "hexColors": [],
+    "inlineStyles": [],
+    "darkPrefixes": []
+  },
+  "fileReports": [
+    {
+      "filePath": "src/App.tsx",
+      "componentName": "App",
+      "violations": []
+    },
+    {
+      "filePath": "src/components/Header.tsx",
+      "componentName": "Header",
+      "violations": []
+    },
+    {
+      "filePath": "src/components/SettingsPanel.tsx",
+      "componentName": "SettingsPanel",
+      "violations": []
+    },
+    {
+      "filePath": "src/components/ChatView.tsx",
+      "componentName": "ChatView",
+      "violations": []
+    },
+    {
+      "filePath": "src/components/ChatDrawer.tsx",
+      "componentName": "ChatDrawer",
+      "violations": []
+    },
+    {
+      "filePath": "src/components/FlightDetailsModal.tsx",
+      "componentName": "FlightDetailsModal",
+      "violations": []
+    },
+    {
+      "filePath": "src/components/QuickMapModal.tsx",
+      "componentName": "QuickMapModal",
+      "violations": []
+    },
+    {
+      "filePath": "src/components/floating/FloatingToolWindow.tsx",
+      "componentName": "FloatingToolWindow",
+      "violations": []
+    },
+    {
+      "filePath": "src/components/floating/FloatingWindowManager.tsx",
+      "componentName": "FloatingWindowManager",
+      "violations": []
+    },
+    {
+      "filePath": "src/components/placard/PagingPlacardTool.tsx",
+      "componentName": "PagingPlacardTool",
+      "violations": []
+    },
+    {
+      "filePath": "src/components/placard/PlacardWorkspace.tsx",
+      "componentName": "PlacardWorkspace",
+      "violations": []
+    },
+    {
+      "filePath": "src/components/operations/OperationsFollowUpCenter.tsx",
+      "componentName": "OperationsFollowUpCenter",
+      "violations": []
+    },
+    {
+      "filePath": "src/components/diagnostics/ThemeComplianceCenter.tsx",
+      "componentName": "ThemeComplianceCenter",
+      "violations": []
+    }
+  ]
+}

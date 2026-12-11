@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#020617" />
+    </radialGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24" />
+      <stop offset="100%" stop-color="#f59e0b" />
+    </linearGradient>
+    <linearGradient id="emeraldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399" />
+      <stop offset="100%" stop-color="#10b981" />
+    </linearGradient>
+  </defs>
+
+  <!-- Dark Aero Background -->
+  <rect width="512" height="512" rx="112" fill="url(#bgGlow)" />
+  <rect width="504" height="512" x="4" y="0" rx="110" fill="none" stroke="#f59e0b" stroke-width="8" stroke-opacity="0.3" />
+
+  <!-- Outer Radar Circle -->
+  <circle cx="256" cy="256" r="180" fill="none" stroke="#1e293b" stroke-width="12" />
+  <circle cx="256" cy="256" r="130" fill="none" stroke="#334155" stroke-width="6" stroke-dasharray="8 8" />
+  <circle cx="256" cy="256" r="80" fill="none" stroke="#0284c7" stroke-width="4" stroke-opacity="0.4" />
+
+  <!-- Radar Crosshairs -->
+  <line x1="256" y1="56" x2="256" y2="456" stroke="#334155" stroke-width="4" opacity="0.6" />
+  <line x1="56" y1="256" x2="456" y2="256" stroke="#334155" stroke-width="4" opacity="0.6" />
+
+  <!-- Radar Sweep Arc -->
+  <path d="M 256 256 L 386 126 A 180 180 0 0 0 256 76 Z" fill="url(#emeraldGrad)" opacity="0.25" />
+
+  <!-- Center AOCC Radar Pulse -->
+  <circle cx="256" cy="256" r="24" fill="url(#goldGrad)" />
+  <circle cx="256" cy="256" r="38" fill="none" stroke="#f59e0b" stroke-width="6" opacity="0.6" />
+
+  <!-- Aircraft Blip Symbol -->
+  <g transform="translate(340, 160) scale(1.2)">
+    <path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" fill="#10b981" />
+  </g>
+
+  <g transform="translate(150, 310) scale(1.0)">
+    <path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" fill="#f59e0b" />
+  </g>
+
+  <!-- Title Badge -->
+  <text x="256" y="440" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-weight="900" font-size="32" fill="#ffffff" text-anchor="middle" letter-spacing="4">DXB OPS</text>
+</svg>

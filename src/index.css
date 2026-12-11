@@ -1,0 +1,650 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+    color-scheme: light;
+    --theme-background: #F1F5F9;
+    --theme-bg: #F1F5F9;
+    --theme-surface: #FFFFFF;
+    --theme-card: #FFFFFF;
+    --theme-card-secondary: #F8FAFC;
+    --theme-panel: #FFFFFF;
+    --theme-border: #E2E8F0;
+    --theme-text: #0F172A;
+    --theme-text-secondary: #475569;
+    --theme-secondary-text: #475569;
+    --theme-accent: #2563EB;
+    --theme-hover: #EFF6FF;
+    --theme-selected: #DBEAFE;
+    --theme-header-bg: #FFFFFF;
+    --theme-badge-bg: #F1F5F9;
+    --theme-input-bg: #FFFFFF;
+    --theme-input: #FFFFFF;
+    --theme-toolbar: #F8FAFC;
+    --theme-table: #FFFFFF;
+    --theme-modal: #FFFFFF;
+    --theme-overlay: rgba(15, 23, 42, 0.35);
+    --theme-on-accent: #FFFFFF;
+    --theme-on-warning: #0F172A;
+    --theme-secondary: #D97706;
+    --theme-tertiary: #0284C7;
+    --theme-neutral: #64748B;
+    --design-headline-font: 'Space Grotesk', system-ui, sans-serif;
+    --design-body-font: 'Hanken Grotesk', system-ui, sans-serif;
+    --design-mono-font: 'JetBrains Mono', ui-monospace, monospace;
+    --design-radius-card: 12px;
+    --design-radius-button: 8px;
+    --design-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    --design-spacing-scale: 1;
+    background-color: var(--theme-bg);
+    color: var(--theme-text);
+  }
+
+  /* Font Family Presets */
+  .font-family-jakarta {
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  }
+  .font-family-inter {
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+  .font-family-space {
+    font-family: 'Space Grotesk', system-ui, sans-serif;
+  }
+  .font-family-plex {
+    font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  }
+
+  .font-family-jakarta .font-mono,
+  .font-family-jakarta code {
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .font-family-inter .font-mono,
+  .font-family-inter code {
+    font-family: 'Fira Code', monospace;
+  }
+  .font-family-space .font-mono,
+  .font-family-space code {
+    font-family: 'Roboto Mono', monospace;
+  }
+  .font-family-plex .font-mono,
+  .font-family-plex code {
+    font-family: 'IBM Plex Mono', monospace;
+  }
+
+  /* =========================================================
+     DXB OPS DARK (AOCC Control Room Night Shift)
+     ========================================================= */
+  [data-theme='dxb-dark'],
+  body.theme-dxb-dark,
+  .theme-dxb-dark,
+  [data-theme='stealth'],
+  body.theme-stealth,
+  .theme-stealth {
+    color-scheme: dark;
+    --theme-background: #050B17;
+    --theme-bg: #050B17;
+    --theme-surface: #071225;
+    --theme-card: #071225;
+    --theme-card-secondary: #0F172A;
+    --theme-panel: #0F172A;
+    --theme-border: #1A2A45;
+    --theme-text: #FFFFFF;
+    --theme-text-secondary: #94A3B8;
+    --theme-secondary-text: #94A3B8;
+    --theme-accent: #F5A300;
+    --theme-hover: #1E293B;
+    --theme-selected: #334155;
+    --theme-header-bg: #050B17;
+    --theme-badge-bg: #1E293B;
+    --theme-input-bg: #0F172A;
+    --theme-input: #0F172A;
+    --theme-toolbar: #0F172A;
+    --theme-table: #071225;
+    --theme-modal: #0F172A;
+    --theme-overlay: rgba(0, 0, 0, 0.78);
+    --theme-on-accent: #FFFFFF;
+    --theme-on-warning: #050B17;
+    --bg-app: #050B17;
+    --bg-card: #071225;
+    --border-app: #1A2A45;
+    --text-main: #FFFFFF;
+    --text-muted: #94A3B8;
+    --accent-color: #F5A300;
+  }
+
+  /* =========================================================
+     DXB OPS LIGHT (AOCC Day Shift Light Theme)
+     ========================================================= */
+  [data-theme='dxb-light'],
+  body.theme-dxb-light,
+  .theme-dxb-light {
+    color-scheme: light;
+    --theme-background: #F1F5F9;
+    --theme-bg: #F1F5F9;
+    --theme-surface: #FFFFFF;
+    --theme-card: #FFFFFF;
+    --theme-card-secondary: #F8FAFC;
+    --theme-panel: #FFFFFF;
+    --theme-border: #E2E8F0;
+    --theme-text: #0F172A;
+    --theme-text-secondary: #475569;
+    --theme-secondary-text: #475569;
+    --theme-accent: #2563EB;
+    --theme-hover: #EFF6FF;
+    --theme-selected: #DBEAFE;
+    --theme-header-bg: #FFFFFF;
+    --theme-badge-bg: #F1F5F9;
+    --theme-input-bg: #FFFFFF;
+    --theme-input: #FFFFFF;
+    --theme-toolbar: #F8FAFC;
+    --theme-table: #FFFFFF;
+    --theme-modal: #FFFFFF;
+    --theme-overlay: rgba(15, 23, 42, 0.35);
+    --theme-on-accent: #FFFFFF;
+    --theme-on-warning: #0F172A;
+    --bg-app: #F1F5F9;
+    --bg-card: #FFFFFF;
+    --border-app: #E2E8F0;
+    --text-main: #0F172A;
+    --text-muted: #64748B;
+    --accent-color: #2563EB;
+  }
+
+  /* Density Modes */
+  .density-compact td,
+  .density-compact th {
+    padding-top: 0.35rem !important;
+    padding-bottom: 0.35rem !important;
+  }
+  .density-spacious td,
+  .density-spacious th {
+    padding-top: 0.85rem !important;
+    padding-bottom: 0.85rem !important;
+  }
+
+  html, body, #root {
+    background-color: var(--theme-bg);
+    color: var(--theme-text);
+    min-height: 100%;
+    min-height: 100dvh;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden !important;
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  code, kbd, samp, pre, .font-mono {
+    font-family: var(--design-mono-font, 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+    font-feature-settings: "tnum" 1, "zero" 1;
+  }
+}
+
+/* ============================================================================
+   DXB OPS DESIGN.MD STUDIO LIVE OVERRIDE LAYER
+   Applies live typography, radius, shadow, and Design Mode component overrides
+   when a DESIGN.md theme is active, strictly preserving .placard-print-sheet.
+   ============================================================================ */
+html[data-design-active='true'] body:not(.placard-print-sheet) {
+  font-family: var(--design-body-font) !important;
+}
+
+html[data-design-active='true'] :is(h1, h2, h3, h4):not(.placard-print-sheet):not(.placard-print-sheet *):not([data-design-studio] *) {
+  font-family: var(--design-headline-font) !important;
+}
+
+html[data-design-active='true'] :is(.font-mono, code, pre, table):not(.placard-print-sheet):not(.placard-print-sheet *):not([data-design-studio] *) {
+  font-family: var(--design-mono-font) !important;
+}
+
+html[data-design-active='true'] :is(
+  [class*="rounded-xl"],
+  [class*="rounded-2xl"],
+  section,
+  article
+):not(button):not(input):not(select):not(.placard-print-sheet):not(.placard-print-sheet *):not([data-design-studio]):not([data-design-studio] *) {
+  border-radius: var(--design-radius-card) !important;
+  box-shadow: var(--design-shadow) !important;
+}
+
+html[data-design-active='true'] button:not([data-design-studio] *):not(.placard-print-sheet *) {
+  border-radius: var(--design-radius-button) !important;
+}
+
+/* Design Mode Interactive Hover & Selection Highlights */
+html[data-design-mode='true'] [data-design-hover='true']:not([data-design-studio]):not([data-design-studio] *) {
+  outline: 2px solid #2563EB !important;
+  outline-offset: 2px !important;
+  cursor: pointer !important;
+}
+
+html[data-design-mode='true'] [data-design-selected='true']:not([data-design-studio]):not([data-design-studio] *) {
+  outline: 2.5px solid #0EA5E9 !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 4px rgba(14, 165, 233, 0.28), 0 0 22px rgba(37, 99, 235, 0.45) !important;
+  cursor: pointer !important;
+}
+
+/* ============================================================================
+   UNLAYERED ENTERPRISE THEME ENFORCEMENT LAYER
+   Guarantees ALL current, portal, studio, and future components automatically
+   inherit DXB Light/Dark theme tokens regardless of Tailwind utility layer.
+   Excludes .placard-print-sheet so printed placards retain print ink fidelity.
+   ============================================================================ */
+:is([data-theme='dxb-dark'], .theme-dxb-dark, .theme-stealth) {
+  background-color: var(--theme-bg);
+  color: var(--theme-text);
+}
+
+:is([data-theme='dxb-light'], .theme-dxb-light) {
+  background-color: var(--theme-bg);
+  color: var(--theme-text);
+}
+
+:is([data-theme='dxb-light'], .theme-dxb-light) header:not(.placard-print-sheet):not(.placard-print-sheet *) {
+  background-color: var(--theme-header-bg);
+  border-color: var(--theme-border);
+}
+
+:is([data-theme='dxb-light'], .theme-dxb-light) :is(
+  [class*="bg-slate-950"],
+  [class*="bg-slate-900"],
+  [class*="bg-slate-850"],
+  [class*="bg-slate-800"],
+  [class*="bg-slate-750"],
+  [class*="bg-slate-700"],
+  [class*="bg-gray-950"],
+  [class*="bg-gray-900"],
+  [class*="bg-gray-800"],
+  [class*="bg-[#0"],
+  [class*="bg-[#1"]
+):not(.placard-print-sheet):not(.placard-print-sheet *):not([class*="bg-[#059669"]):not([class*="bg-[#0891B2"]) {
+  background-color: var(--theme-card) !important;
+  background-image: none !important;
+}
+
+:is([data-theme='dxb-light'], .theme-dxb-light) [class*="bg-black"]:not(.placard-print-sheet):not(.placard-print-sheet *):not([class*="bg-black/"]) {
+  background-color: var(--theme-card) !important;
+}
+
+:is([data-theme='dxb-light'], .theme-dxb-light) [class*="bg-black/"]:not(.placard-print-sheet):not(.placard-print-sheet *) {
+  background-color: var(--theme-overlay) !important;
+}
+
+:is([data-theme='dxb-light'], .theme-dxb-light) :is(
+  [class*="from-slate-9"],
+  [class*="from-slate-8"],
+  [class*="to-slate-9"],
+  [class*="to-slate-8"],
+  [class*="to-[#0"]
+):not(.placard-print-sheet):not(.placard-print-sheet *) {
+  background-image: none !important;
+  background-color: var(--theme-card) !important;
+}
+
+:is([data-theme='dxb-light'], .theme-dxb-light) :is(
+  [class*="hover:bg-slate-7"],
+  [class*="hover:bg-slate-8"],
+  [class*="hover:bg-[#1"]
+):hover:not(.placard-print-sheet):not(.placard-print-sheet *) {
+  background-color: var(--theme-hover) !important;
+}
+
+:is([data-theme='dxb-light'], .theme-dxb-light) :is(
+  [class*="border-slate-8"],
+  [class*="border-slate-7"],
+  [class*="border-slate-6"],
+  [class*="border-gray-8"],
+  [class*="border-gray-7"],
+  [class*="border-[#1"],
+  [class*="border-[#2"],
+  [class*="divide-slate-8"],
+  [class*="divide-slate-7"],
+  [class*="divide-gray-8"]
+):not(.placard-print-sheet):not(.placard-print-sheet *) {
+  border-color: var(--theme-border) !important;
+}
+
+:is([data-theme='dxb-light'], .theme-dxb-light) :is(
+  [class*="divide-slate-8"] > :not([hidden]) ~ :not([hidden]),
+  [class*="divide-slate-7"] > :not([hidden]) ~ :not([hidden])
+):not(.placard-print-sheet):not(.placard-print-sheet *) {
+  border-color: var(--theme-border) !important;
+}
+
+:is([data-theme='dxb-light'], .theme-dxb-light) :is(
+  .text-white,
+  .text-slate-100,
+  .text-slate-200
+):not(.placard-print-sheet):not(.placard-print-sheet *):not(.bg-rose-500):not(.bg-rose-500 *):not(.bg-rose-600):not(.bg-rose-600 *):not(.bg-red-600):not(.bg-red-600 *):not(.bg-emerald-600):not(.bg-emerald-600 *):not(.bg-blue-600):not(.bg-blue-600 *):not(.bg-indigo-600):not(.bg-indigo-600 *):not(.bg-cyan-600):not(.bg-cyan-600 *):not(.bg-sky-600):not(.bg-sky-600 *):not(.bg-pink-600):not(.bg-pink-600 *):not(.bg-purple-500):not(.bg-purple-500 *):not(.bg-purple-600):not(.bg-purple-600 *):not(.bg-amber-600):not(.bg-amber-600 *) {
+  color: var(--theme-text) !important;
+}
+
+:is([data-theme='dxb-light'], .theme-dxb-light) .text-slate-300:not(.placard-print-sheet):not(.placard-print-sheet *) {
+  color: #334155 !important;
+}
+
+:is([data-theme='dxb-light'], .theme-dxb-light) .text-slate-400:not(.placard-print-sheet):not(.placard-print-sheet *) {
+  color: #475569 !important;
+}
+
+:is([data-theme='dxb-light'], .theme-dxb-light) .text-slate-500:not(.placard-print-sheet):not(.placard-print-sheet *) {
+  color: #64748B !important;
+}
+
+:is([data-theme='dxb-light'], .theme-dxb-light) :is(
+  .text-amber-200,
+  .text-amber-300
+):not(.placard-print-sheet):not(.placard-print-sheet *) {
+  color: #B45309 !important;
+}
+
+:is([data-theme='dxb-light'], .theme-dxb-light) :is(
+  .text-cyan-200,
+  .text-cyan-300,
+  .text-sky-200,
+  .text-sky-300
+):not(.placard-print-sheet):not(.placard-print-sheet *) {
+  color: #0369A1 !important;
+}
+
+:is([data-theme='dxb-light'], .theme-dxb-light) .text-emerald-300:not(.placard-print-sheet):not(.placard-print-sheet *) {
+  color: #047857 !important;
+}
+
+:is([data-theme='dxb-light'], .theme-dxb-light) :is(
+  .text-rose-200,
+  .text-rose-300
+):not(.placard-print-sheet):not(.placard-print-sheet *) {
+  color: #BE123C !important;
+}
+
+:is([data-theme='dxb-light'], .theme-dxb-light) table thead tr:not(.placard-print-sheet *) {
+  background-color: var(--theme-card-secondary) !important;
+  border-bottom: 1px solid var(--theme-border) !important;
+  color: var(--theme-text-secondary) !important;
+}
+
+:is([data-theme='dxb-light'], .theme-dxb-light) table tbody tr:nth-child(even):not(.placard-print-sheet *) {
+  background-color: var(--theme-card-secondary) !important;
+}
+
+:is([data-theme='dxb-light'], .theme-dxb-light) table tbody tr:nth-child(odd):not(.placard-print-sheet *) {
+  background-color: var(--theme-card) !important;
+}
+
+:is([data-theme='dxb-light'], .theme-dxb-light) table tbody tr:hover:not(.placard-print-sheet *) {
+  background-color: var(--theme-hover) !important;
+}
+
+:is([data-theme='dxb-light'], .theme-dxb-light) table tbody td:not(.placard-print-sheet *) {
+  border-color: var(--theme-border) !important;
+}
+
+/* Scrollbars follow active theme */
+:is([data-theme='dxb-light'], .theme-dxb-light) ::-webkit-scrollbar-track {
+  background: #F1F5F9;
+}
+:is([data-theme='dxb-light'], .theme-dxb-light) ::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+}
+:is([data-theme='dxb-light'], .theme-dxb-light) ::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+/* Eliminate black screen transition flash on mobile & desktop fullscreen */
+:fullscreen,
+::backdrop,
+:-webkit-full-screen,
+:-moz-full-screen {
+  background-color: var(--theme-bg) !important;
+}
+
+html:fullscreen,
+body:fullscreen,
+#root:fullscreen,
+html:-webkit-full-screen,
+body:-webkit-full-screen {
+  background-color: var(--theme-bg) !important;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* Marquee Ticker Animation for Feed Broadcast Banner */
+@keyframes marquee {
+  0% { transform: translateX(100%); }
+  100% { transform: translateX(-100%); }
+}
+
+.animate-marquee {
+  display: inline-block;
+  white-space: nowrap;
+  animation: marquee 25s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+/* Flashlight effect for Gate number */
+@keyframes gate-flash {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.4), inset 0 0 8px rgba(56, 189, 248, 0.2);
+    border-color: rgba(56, 189, 248, 0.4);
+    background-color: rgba(14, 165, 233, 0.12);
+  }
+  50% {
+    box-shadow: 0 0 14px 2px rgba(56, 189, 248, 0.85), inset 0 0 12px rgba(56, 189, 248, 0.4);
+    border-color: rgba(56, 189, 248, 0.95);
+    background-color: rgba(14, 165, 233, 0.28);
+  }
+}
+
+.animate-gate-flashlight {
+  animation: gate-flash 1.6s ease-in-out infinite;
+}
+
+/* Custom scrollbars for high-density operations panels */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.8);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.7);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(245, 158, 11, 0.8);
+}
+
+/* Print Isolation Mode: Strict placard-only boundary & Duplex Page Breaks */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 0;
+  }
+
+  body {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 297mm !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Force background colors and exact print fidelity */
+  .print-force-color {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .placard-print-sheet {
+    display: block !important;
+    position: relative !important;
+    page-break-after: always !important;
+    break-after: page !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    width: 297mm !important;
+    height: 210mm !important;
+    min-height: 210mm !important;
+    max-height: 210mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+  }
+
+  .placard-print-sheet:last-child {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+
+  /* Rotates page 180° for print machine physical output alignment */
+  .placard-print-rotate-180 {
+    transform: rotate(180deg) !important;
+    transform-origin: center center !important;
+  }
+
+  /* When printing the placard element directly */
+  #dxb-placard-print-target,
+  #dxb-placard-modal-target {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    margin: 0 !important;
+    padding: 20mm !important;
+    border: 4px solid #000000 !important;
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    z-index: 999999 !important;
+    page-break-after: always !important;
+    break-after: page !important;
+  }
+}
+
+/* Shimmer effect for buttons */
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.animate-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.03) 0%,
+    rgba(255, 255, 255, 0.1) 50%,
+    rgba(255, 255, 255, 0.03) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 3s infinite linear;
+}
+
+/* Remove selected buttons based on Focus Mode selectors */
+div#root:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > button:nth-of-type(2),
+div#root:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(3) > button:nth-of-type(3),
+div#root:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(2) > button:nth-of-type(3) {
+  display: none !important;
+}
+
+/* Remove selected button based on Focus Mode selector */
+div#root:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(2) > button:nth-of-type(3) {
+  display: none !important;
+}
+
+/* DXB OPS Spreadsheet Readable Worksheet Canvas Conventions */
+.dxb-sheet-canvas {
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+.dxb-sheet-header-cell {
+  background-color: #f1f5f9;
+  color: #334155;
+  border-color: #cbd5e1;
+}
+
+.dxb-sheet-header-active {
+  background-color: #d1fae5;
+  color: #065f46;
+  border-color: #10b981;
+}
+
+.dxb-sheet-cell {
+  background-color: #ffffff;
+  color: #0f172a;
+  border-color: #e2e8f0;
+}
+
+.dxb-sheet-cell-selected {
+  background-color: #ecfdf5;
+}
+
+.dxb-sheet-cell-active {
+  box-shadow: inset 0 0 0 2px #059669;
+  z-index: 15;
+}
+
+.dxb-sheet-cell-fill-preview {
+  box-shadow: inset 0 0 0 1px dashed #0284c7;
+  background-color: #f0f9ff;
+}
+
+/* ============================================================================
+   FLIGHT CARD CONTAINERS & INTERACTIVE PAGING PLACARD COMPONENTS
+   Keeps subtle elevation on compact cards and interactive badges while avoiding
+   heavy transform/box-shadow repaints across large scrollable live-feed tables.
+   ============================================================================ */
+:is(
+  .flight-card-container,
+  .placard-card-container,
+  .placard-card-item,
+  [data-design-id="broadcast-banner"],
+  [data-design-id="ops-counter-card"]
+):not(.placard-print-sheet):not(.placard-print-sheet *):not(.placard-print-canvas):not(.placard-print-canvas *) {
+  box-shadow: var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.06));
+}
+
+:is(
+  .placard-card-container,
+  [data-design-id="broadcast-banner"]
+):not(.flight-feed-interactive):not(.placard-interactive):not(.placard-card-item):not(.placard-print-sheet):not(.placard-print-sheet *):not(.placard-print-canvas):not(.placard-print-canvas *) {
+  transition: box-shadow 150ms ease-out;
+}
+
+:is(
+  .flight-feed-interactive,
+  .placard-interactive,
+  .placard-card-item
+):not(:disabled):not(.placard-print-sheet):not(.placard-print-sheet *):not(.placard-print-canvas):not(.placard-print-canvas *) {
+  transition: transform 150ms ease-out, background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;
+  transform-origin: center center;
+}
+
+:is(
+  .flight-feed-interactive,
+  .placard-interactive,
+  .placard-card-item
+):not(:disabled):not(.placard-print-sheet):not(.placard-print-sheet *):not(.placard-print-canvas):not(.placard-print-canvas *):hover {
+  transform: scale(1.03);
+}
+
+[data-placard-no-scale]:not(:disabled) {
+  transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;
+}

@@ -1,0 +1,749 @@
+{
+  "arrivalMappings": [
+    {
+      "id": "alpha-a1",
+      "stand": "A05",
+      "gate": "A1",
+      "area": "Alpha",
+      "isCustom": false
+    },
+    {
+      "id": "alpha-a2",
+      "stand": "A04",
+      "gate": "A2",
+      "area": "Alpha",
+      "isCustom": false
+    },
+    {
+      "id": "alpha-a3",
+      "stand": "A03",
+      "gate": "A3",
+      "area": "Alpha",
+      "isCustom": false
+    },
+    {
+      "id": "alpha-a4",
+      "stand": "A02",
+      "gate": "A4",
+      "area": "Alpha",
+      "isCustom": false
+    },
+    {
+      "id": "alpha-a5",
+      "stand": "A01",
+      "gate": "A5",
+      "area": "Alpha",
+      "isCustom": false
+    },
+    {
+      "id": "alpha-a8",
+      "stand": "D01",
+      "gate": "A8",
+      "area": "Alpha",
+      "isCustom": false
+    },
+    {
+      "id": "alpha-a9",
+      "stand": "D02",
+      "gate": "A9",
+      "area": "Alpha",
+      "isCustom": false
+    },
+    {
+      "id": "alpha-a10",
+      "stand": "D03",
+      "gate": "A10",
+      "area": "Alpha",
+      "isCustom": false
+    },
+    {
+      "id": "alpha-a11",
+      "stand": "D04",
+      "gate": "A11",
+      "area": "Alpha",
+      "isCustom": false
+    },
+    {
+      "id": "alpha-a12",
+      "stand": "D05",
+      "gate": "A12",
+      "area": "Alpha",
+      "isCustom": false
+    },
+    {
+      "id": "alpha-a13",
+      "stand": "D06",
+      "gate": "A13",
+      "area": "Alpha",
+      "isCustom": false
+    },
+    {
+      "id": "alpha-a14",
+      "stand": "D07",
+      "gate": "A14",
+      "area": "Alpha",
+      "isCustom": false
+    },
+    {
+      "id": "alpha-a15",
+      "stand": "D08",
+      "gate": "A15",
+      "area": "Alpha",
+      "isCustom": false
+    },
+    {
+      "id": "alpha-a16",
+      "stand": "D09",
+      "gate": "A16",
+      "area": "Alpha",
+      "isCustom": false
+    },
+    {
+      "id": "alpha-a17",
+      "stand": "D10",
+      "gate": "A17",
+      "area": "Alpha",
+      "isCustom": false
+    },
+    {
+      "id": "alpha-a20",
+      "stand": "A10",
+      "gate": "A20",
+      "area": "Alpha",
+      "isCustom": false
+    },
+    {
+      "id": "alpha-a21",
+      "stand": "A09",
+      "gate": "A21",
+      "area": "Alpha",
+      "isCustom": false
+    },
+    {
+      "id": "alpha-a22",
+      "stand": "A08",
+      "gate": "A22",
+      "area": "Alpha",
+      "isCustom": false
+    },
+    {
+      "id": "alpha-a23",
+      "stand": "A07",
+      "gate": "A23",
+      "area": "Alpha",
+      "isCustom": false
+    },
+    {
+      "id": "alpha-a24",
+      "stand": "A06",
+      "gate": "A24",
+      "area": "Alpha",
+      "isCustom": false
+    },
+    {
+      "id": "golf-b6",
+      "stand": "B14",
+      "gate": "B06",
+      "area": "Golf",
+      "isCustom": false
+    },
+    {
+      "id": "golf-b8",
+      "stand": "B15",
+      "gate": "B08",
+      "area": "Golf",
+      "isCustom": false
+    },
+    {
+      "id": "golf-b9",
+      "stand": "F16",
+      "gate": "B09",
+      "area": "Golf",
+      "isCustom": false
+    },
+    {
+      "id": "golf-b10",
+      "stand": "B16",
+      "gate": "B10",
+      "area": "Golf",
+      "isCustom": false
+    },
+    {
+      "id": "golf-b11",
+      "stand": "F17",
+      "gate": "B11",
+      "area": "Golf",
+      "isCustom": false
+    },
+    {
+      "id": "golf-b12",
+      "stand": "B17",
+      "gate": "B12",
+      "area": "Golf",
+      "isCustom": false
+    },
+    {
+      "id": "golf-b13",
+      "stand": "F18",
+      "gate": "B13",
+      "area": "Golf",
+      "isCustom": false
+    },
+    {
+      "id": "golf-b14",
+      "stand": "B18",
+      "gate": "B14",
+      "area": "Golf",
+      "isCustom": false
+    },
+    {
+      "id": "golf-b14-b18l",
+      "stand": "B18L",
+      "gate": "B14",
+      "area": "Golf",
+      "isCustom": false
+    },
+    {
+      "id": "golf-b14-b18r",
+      "stand": "B18R",
+      "gate": "B14",
+      "area": "Golf",
+      "isCustom": false
+    },
+    {
+      "id": "h1-b15",
+      "stand": "F19",
+      "gate": "B15",
+      "area": "H1",
+      "isCustom": false
+    },
+    {
+      "id": "h1-b17",
+      "stand": "F20",
+      "gate": "B17",
+      "area": "H1",
+      "isCustom": false
+    },
+    {
+      "id": "h1-b18",
+      "stand": "B20",
+      "gate": "B18",
+      "area": "H1",
+      "isCustom": false
+    },
+    {
+      "id": "h1-b18-b20l",
+      "stand": "B20L",
+      "gate": "B18",
+      "area": "H1",
+      "isCustom": false
+    },
+    {
+      "id": "h1-b18-b20r",
+      "stand": "B20R",
+      "gate": "B18",
+      "area": "H1",
+      "isCustom": false
+    },
+    {
+      "id": "h1-b19",
+      "stand": "F21",
+      "gate": "B19",
+      "area": "H1",
+      "isCustom": false
+    },
+    {
+      "id": "h1-b20",
+      "stand": "B21",
+      "gate": "B20",
+      "area": "H1",
+      "isCustom": false
+    },
+    {
+      "id": "h1-b20-b21l",
+      "stand": "B21L",
+      "gate": "B20",
+      "area": "H1",
+      "isCustom": false
+    },
+    {
+      "id": "h1-b20-b21r",
+      "stand": "B21R",
+      "gate": "B20",
+      "area": "H1",
+      "isCustom": false
+    },
+    {
+      "id": "h1-b21",
+      "stand": "F22",
+      "gate": "B21",
+      "area": "H1",
+      "isCustom": false
+    },
+    {
+      "id": "h1-b22",
+      "stand": "B22",
+      "gate": "B22",
+      "area": "H1",
+      "isCustom": false
+    },
+    {
+      "id": "h1-b22-b22l",
+      "stand": "B22L",
+      "gate": "B22",
+      "area": "H1",
+      "isCustom": false
+    },
+    {
+      "id": "h1-b22-b22r",
+      "stand": "B22R",
+      "gate": "B22",
+      "area": "H1",
+      "isCustom": false
+    },
+    {
+      "id": "h1-b23",
+      "stand": "F23",
+      "gate": "B23",
+      "area": "H1",
+      "isCustom": false
+    },
+    {
+      "id": "juliet-b23-b24",
+      "stand": "B23",
+      "gate": "B24",
+      "area": "Juliet",
+      "isCustom": false
+    },
+    {
+      "id": "juliet-b24-b23l",
+      "stand": "B23L",
+      "gate": "B24",
+      "area": "Juliet",
+      "isCustom": false
+    },
+    {
+      "id": "juliet-b24-b23r",
+      "stand": "B23R",
+      "gate": "B24",
+      "area": "Juliet",
+      "isCustom": false
+    },
+    {
+      "id": "juliet-b24-b26",
+      "stand": "B24",
+      "gate": "B26",
+      "area": "Juliet",
+      "isCustom": false
+    },
+    {
+      "id": "juliet-b24l-b26",
+      "stand": "B24L",
+      "gate": "B26",
+      "area": "Juliet",
+      "isCustom": false
+    },
+    {
+      "id": "juliet-b24r-b26",
+      "stand": "B24R",
+      "gate": "B26",
+      "area": "Juliet",
+      "isCustom": false
+    },
+    {
+      "id": "juliet-b25",
+      "stand": "F24",
+      "gate": "B25",
+      "area": "Juliet",
+      "isCustom": false
+    },
+    {
+      "id": "juliet-b26-b32",
+      "stand": "B26",
+      "gate": "B32",
+      "area": "Juliet",
+      "isCustom": false
+    },
+    {
+      "id": "juliet-b26r-b32",
+      "stand": "B26R",
+      "gate": "B32",
+      "area": "Juliet",
+      "isCustom": false
+    },
+    {
+      "id": "juliet-b27",
+      "stand": "F25",
+      "gate": "B27",
+      "area": "Juliet",
+      "isCustom": false
+    },
+    {
+      "id": "juliet-b28",
+      "stand": "B25",
+      "gate": "B28",
+      "area": "Juliet",
+      "isCustom": false
+    },
+    {
+      "id": "juliet-b28-b25l",
+      "stand": "B25L",
+      "gate": "B28",
+      "area": "Juliet",
+      "isCustom": false
+    },
+    {
+      "id": "juliet-b28-b25r",
+      "stand": "B25R",
+      "gate": "B28",
+      "area": "Juliet",
+      "isCustom": false
+    },
+    {
+      "id": "juliet-b29",
+      "stand": "F26",
+      "gate": "B29",
+      "area": "Juliet",
+      "isCustom": false
+    },
+    {
+      "id": "juliet-b30",
+      "stand": "F27",
+      "gate": "B30",
+      "area": "Juliet",
+      "isCustom": false
+    },
+    {
+      "id": "juliet-b31",
+      "stand": "B27",
+      "gate": "B31",
+      "area": "Juliet",
+      "isCustom": false
+    },
+    {
+      "id": "juliet-b31-b27l",
+      "stand": "B27L",
+      "gate": "B31",
+      "area": "Juliet",
+      "isCustom": false
+    },
+    {
+      "id": "juliet-b31-b27r",
+      "stand": "B27R",
+      "gate": "B31",
+      "area": "Juliet",
+      "isCustom": false
+    },
+    {
+      "id": "charlie-c1",
+      "stand": "F02",
+      "gate": "C01",
+      "area": "Charlie",
+      "isCustom": false
+    },
+    {
+      "id": "charlie-c2",
+      "stand": "B01",
+      "gate": "C02",
+      "area": "Charlie",
+      "isCustom": false
+    },
+    {
+      "id": "charlie-c3",
+      "stand": "F03",
+      "gate": "C03",
+      "area": "Charlie",
+      "isCustom": false
+    },
+    {
+      "id": "charlie-c4",
+      "stand": "B02",
+      "gate": "C04",
+      "area": "Charlie",
+      "isCustom": false
+    },
+    {
+      "id": "charlie-c5",
+      "stand": "F04",
+      "gate": "C05",
+      "area": "Charlie",
+      "isCustom": false
+    },
+    {
+      "id": "charlie-c6",
+      "stand": "B03",
+      "gate": "C06",
+      "area": "Charlie",
+      "isCustom": false
+    },
+    {
+      "id": "charlie-c7",
+      "stand": "F05",
+      "gate": "C07",
+      "area": "Charlie",
+      "isCustom": false
+    },
+    {
+      "id": "charlie-c8",
+      "stand": "B04",
+      "gate": "C08",
+      "area": "Charlie",
+      "isCustom": false
+    },
+    {
+      "id": "charlie-c9",
+      "stand": "F06",
+      "gate": "C09",
+      "area": "Charlie",
+      "isCustom": false
+    },
+    {
+      "id": "charlie-c10",
+      "stand": "B05",
+      "gate": "C10",
+      "area": "Charlie",
+      "isCustom": false
+    },
+    {
+      "id": "charlie-c11",
+      "stand": "F07",
+      "gate": "C11",
+      "area": "Charlie",
+      "isCustom": false
+    },
+    {
+      "id": "charlie-c12",
+      "stand": "B06",
+      "gate": "C12",
+      "area": "Charlie",
+      "isCustom": false
+    },
+    {
+      "id": "charlie-c13",
+      "stand": "F08",
+      "gate": "C13",
+      "area": "Charlie",
+      "isCustom": false
+    },
+    {
+      "id": "charlie-c14",
+      "stand": "B08",
+      "gate": "C14",
+      "area": "Charlie",
+      "isCustom": false
+    },
+    {
+      "id": "charlie-c16",
+      "stand": "B09",
+      "gate": "C16",
+      "area": "Charlie",
+      "isCustom": false
+    },
+    {
+      "id": "charlie-c17",
+      "stand": "F09",
+      "gate": "C17",
+      "area": "Charlie",
+      "isCustom": false
+    },
+    {
+      "id": "charlie-c18",
+      "stand": "B10",
+      "gate": "C18",
+      "area": "Charlie",
+      "isCustom": false
+    },
+    {
+      "id": "charlie-c19",
+      "stand": "F10",
+      "gate": "C19",
+      "area": "Charlie",
+      "isCustom": false
+    },
+    {
+      "id": "charlie-c20",
+      "stand": "B11",
+      "gate": "C20",
+      "area": "Charlie",
+      "isCustom": false
+    },
+    {
+      "id": "charlie-c21",
+      "stand": "F12",
+      "gate": "C21",
+      "area": "Charlie",
+      "isCustom": false
+    },
+    {
+      "id": "charlie-c22",
+      "stand": "B12",
+      "gate": "C22",
+      "area": "Charlie",
+      "isCustom": false
+    },
+    {
+      "id": "charlie-c23",
+      "stand": "F13",
+      "gate": "C23",
+      "area": "Charlie",
+      "isCustom": false
+    }
+  ],
+  "remoteArrivalStands": [
+    "C18",
+    "C19",
+    "C20",
+    "C22",
+    "C23",
+    "C24",
+    "C25",
+    "C26",
+    "C27",
+    "C28",
+    "C29",
+    "C30",
+    "C31",
+    "C32",
+    "C33",
+    "C34",
+    "C35",
+    "C36",
+    "C37",
+    "C38",
+    "C39",
+    "C40",
+    "C41",
+    "C42",
+    "C43",
+    "C44",
+    "C45",
+    "C46",
+    "C47",
+    "C48",
+    "C49",
+    "C50",
+    "C51",
+    "C52",
+    "C53",
+    "C54",
+    "C55",
+    "C56",
+    "C57",
+    "C58",
+    "C59",
+    "C60",
+    "C61",
+    "C62",
+    "C63",
+    "C64",
+    "E01",
+    "E02",
+    "E03",
+    "E04",
+    "E05",
+    "E06",
+    "E07",
+    "E08",
+    "E09",
+    "E10",
+    "E11",
+    "E12",
+    "E13",
+    "E14",
+    "E15",
+    "E16",
+    "E20",
+    "E23",
+    "E24",
+    "E25",
+    "E26",
+    "E29",
+    "E33",
+    "E44",
+    "E45",
+    "G01",
+    "G02",
+    "G03",
+    "G04",
+    "G05",
+    "G06",
+    "G07",
+    "G08",
+    "G09",
+    "G10",
+    "G11",
+    "G12",
+    "G13",
+    "G14",
+    "G15",
+    "G16",
+    "G17",
+    "G18",
+    "G19",
+    "G20",
+    "G21",
+    "G22",
+    "Q01",
+    "Q02",
+    "Q03",
+    "Q04",
+    "Q05",
+    "Q06",
+    "Q07",
+    "Q08",
+    "Q09",
+    "Q10",
+    "S01",
+    "S02",
+    "S03",
+    "S04",
+    "S05",
+    "S06",
+    "S07",
+    "S08",
+    "S09",
+    "S10",
+    "S11",
+    "S12",
+    "S13",
+    "S14",
+    "S15",
+    "S16",
+    "S17",
+    "S18",
+    "S19",
+    "S20",
+    "TB20",
+    "TB21",
+    "TB22",
+    "TB23",
+    "TB24",
+    "TB25",
+    "TB26",
+    "TB27",
+    "TB28",
+    "TB29",
+    "TB30",
+    "TB33"
+  ],
+  "remoteDepartureGates": [
+    "A6",
+    "A6A",
+    "A6B",
+    "A7",
+    "A18",
+    "A19",
+    "A19A",
+    "B01",
+    "B02",
+    "B03",
+    "B04",
+    "B31A",
+    "C12A",
+    "C15",
+    "C15A"
+  ],
+  "version": 1,
+  "lastUpdated": "2026-11-26T00:00:00.000Z",
+  "remoteStandAuditLog": []
+}

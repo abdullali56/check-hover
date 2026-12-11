@@ -1,0 +1,79 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Locked Rules: protected operational rules
+    match /lockedRules/{ruleId} {
+      allow read: if true;
+      allow write: if isValidId(ruleId);
+    }
+
+    // Bug Logs: tracked diagnostics
+    match /bugLogs/{bugId} {
+      allow read: if true;
+      allow write: if isValidId(bugId);
+    }
+
+    // Improvement Logs
+    match /improvements/{improvementId} {
+      allow read: if true;
+      allow write: if isValidId(improvementId);
+    }
+
+    // Change Logs
+    match /changeLogs/{changeId} {
+      allow read: if true;
+      allow write: if isValidId(changeId);
+    }
+
+    // Regression Protection Rules
+    match /regressionRules/{ruleId} {
+      allow read: if true;
+      allow write: if isValidId(ruleId);
+    }
+
+    // Verification Results
+    match /verificationResults/{verificationId} {
+      allow read: if true;
+      allow write: if isValidId(verificationId);
+    }
+
+    // Theme Diagnostics
+    match /themeDiagnostics/{diagnosticId} {
+      allow read: if true;
+      allow write: if isValidId(diagnosticId);
+    }
+
+    // Auto Pair Diagnostics
+    match /autoPairDiagnostics/{diagnosticId} {
+      allow read: if true;
+      allow write: if isValidId(diagnosticId);
+    }
+
+    // System Health
+    match /systemHealth/{healthId} {
+      allow read: if true;
+      allow write: if isValidId(healthId);
+    }
+
+    // Admin Actions Log
+    match /adminActions/{actionId} {
+      allow read: if true;
+      allow write: if isValidId(actionId);
+    }
+
+    // Component Screenshots / Snapshots
+    match /screenshots/{screenshotId} {
+      allow read: if true;
+      allow write: if isValidId(screenshotId);
+    }
+  }
+}

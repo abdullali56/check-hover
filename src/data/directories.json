@@ -1,0 +1,25 @@
+{
+  "roles": [
+    "SUPERVISOR",
+    "AGENT",
+    "GATE SUPERVISOR",
+    "TCC",
+    "MANAGER",
+    "ASO",
+    "TCC SUPERVISOR",
+    "TCC ASO",
+    "GATE ASO"
+  ],
+  "stations": [
+    "Terminal 3 Concourse A",
+    "Terminal 3 Concourse B",
+    "Terminal 3 Concourse C",
+    "ALPHA",
+    "GOLF",
+    "H1",
+    "JULIET",
+    "QUEBEC SOUTH",
+    "QUEBEC NORTH",
+    "REMOTE"
+  ]
+}

@@ -1,0 +1,549 @@
+{
+  "routingDataVersion": "data-v1795711215739",
+  "routingSchemaVersion": "schema-v3",
+  "buildId": "DXB-OPS-20261207-PROD",
+  "serviceWorkerVersion": "dxb-ops-v20261207-v6",
+  "updatedAt": "2026-12-07T04:00:00.000Z",
+  "routings": [
+    {
+      "id": "rout-EK0109-1796354940982",
+      "airlineCode": "EK",
+      "flightNumber": "109",
+      "canonicalFlightKey": "EK0109",
+      "routingType": "Multi-Sector",
+      "destinationSectors": [
+        "LCA",
+        "MLA"
+      ],
+      "canonicalRouting": "LCA/MLA",
+      "active": true,
+      "source": "Authorized Live Feed",
+      "notes": "",
+      "overrideReason": "",
+      "updatedBy": "AOCC Supervisor",
+      "createdBy": "AOCC Supervisor",
+      "createdAt": "2026-12-04T03:29:01.268Z",
+      "updatedAt": "2026-12-04T03:29:01.268Z",
+      "version": 1,
+      "versionHistory": [
+        {
+          "version": 1,
+          "destinationSectors": [
+            "LCA",
+            "MLA"
+          ],
+          "canonicalRouting": "LCA/MLA",
+          "changedAt": "2026-12-04T03:29:01.268Z",
+          "changedBy": "AOCC Supervisor",
+          "reason": "Initial routing creation",
+          "source": "Authorized Live Feed"
+        }
+      ]
+    },
+    {
+      "id": "rout-EK0370-1796354799691",
+      "airlineCode": "EK",
+      "flightNumber": "371",
+      "canonicalFlightKey": "EK0371",
+      "routingType": "Multi-Sector",
+      "destinationSectors": [
+        "BKK",
+        "DAD"
+      ],
+      "canonicalRouting": "BKK/DAD",
+      "active": true,
+      "source": "Authorized Live Feed",
+      "notes": "",
+      "overrideReason": "",
+      "updatedBy": "AOCC Supervisor",
+      "createdBy": "AOCC Supervisor",
+      "createdAt": "2026-12-04T03:26:39.978Z",
+      "updatedAt": "2026-12-04T03:27:30.401Z",
+      "version": 2,
+      "versionHistory": [
+        {
+          "version": 1,
+          "destinationSectors": [
+            "BKK",
+            "DAD"
+          ],
+          "canonicalRouting": "BKK/DAD",
+          "changedAt": "2026-12-04T03:26:57.435Z",
+          "changedBy": "AOCC Supervisor",
+          "reason": "Updated routing configuration",
+          "source": "Authorized Live Feed"
+        },
+        {
+          "version": 1,
+          "destinationSectors": [
+            "BKK",
+            "DAD"
+          ],
+          "canonicalRouting": "BKK/DAD",
+          "changedAt": "2026-12-04T03:26:39.978Z",
+          "changedBy": "AOCC Supervisor",
+          "reason": "Initial routing creation",
+          "source": "Authorized Live Feed"
+        }
+      ]
+    },
+    {
+      "id": "rout-EK0370-1796354687802",
+      "airlineCode": "EK",
+      "flightNumber": "370",
+      "canonicalFlightKey": "EK0370",
+      "routingType": "Multi-Sector",
+      "destinationSectors": [
+        "BKK",
+        "DAD"
+      ],
+      "canonicalRouting": "BKK/DAD",
+      "active": true,
+      "source": "Manual Control Settings Routing",
+      "notes": "",
+      "overrideReason": "",
+      "updatedBy": "AOCC Supervisor",
+      "createdBy": "AOCC Supervisor",
+      "createdAt": "2026-12-04T03:24:48.092Z",
+      "updatedAt": "2026-12-04T03:27:08.756Z",
+      "version": 2,
+      "versionHistory": [
+        {
+          "version": 1,
+          "destinationSectors": [
+            "BKK",
+            "DAD",
+            "SAI"
+          ],
+          "canonicalRouting": "BKK/DAD/SAI",
+          "changedAt": "2026-12-04T03:24:48.092Z",
+          "changedBy": "AOCC Supervisor",
+          "reason": "Updated routing configuration",
+          "source": "Manual Control Settings Routing"
+        },
+        {
+          "version": 1,
+          "destinationSectors": [
+            "BKK",
+            "DAD",
+            "SAI"
+          ],
+          "canonicalRouting": "BKK/DAD/SAI",
+          "changedAt": "2026-12-04T03:24:48.092Z",
+          "changedBy": "AOCC Supervisor",
+          "reason": "Initial routing creation",
+          "source": "Manual Control Settings Routing"
+        }
+      ]
+    },
+    {
+      "id": "rout-EK0652",
+      "airlineCode": "EK",
+      "flightNumber": "652",
+      "canonicalFlightKey": "EK0652",
+      "routingType": "Multi-Sector",
+      "destinationSectors": [
+        "CMB",
+        "MLE"
+      ],
+      "canonicalRouting": "CMB/MLE",
+      "active": true,
+      "source": "Manual Control Settings Routing",
+      "notes": "Authoritative multi-sector configuration for EK652 (Colombo / Male).",
+      "createdAt": "2026-11-24T15:00:00.000Z",
+      "createdBy": "System AOCC",
+      "updatedAt": "2026-11-26T16:40:15.731Z",
+      "updatedBy": "AOCC Supervisor (Restore)",
+      "version": 9,
+      "versionHistory": [
+        {
+          "version": 1,
+          "destinationSectors": [
+            "CMB",
+            "MLE"
+          ],
+          "canonicalRouting": "CMB/MLE",
+          "changedAt": "2026-11-24T15:00:00.000Z",
+          "changedBy": "System AOCC",
+          "reason": "Initial authoritative multi-sector setup",
+          "source": "Manual Control Settings Routing"
+        }
+      ]
+    },
+    {
+      "id": "rout-EK0338",
+      "airlineCode": "EK",
+      "flightNumber": "338",
+      "canonicalFlightKey": "EK0338",
+      "routingType": "Multi-Sector",
+      "destinationSectors": [
+        "CEB",
+        "CRK"
+      ],
+      "canonicalRouting": "CEB/CRK",
+      "active": true,
+      "source": "Manual Control Settings Routing",
+      "notes": "Authoritative multi-sector configuration for EK338 (Cebu / Clark).",
+      "createdAt": "2026-11-24T15:00:00.000Z",
+      "createdBy": "System AOCC",
+      "updatedAt": "2026-11-24T15:00:00.000Z",
+      "updatedBy": "System AOCC",
+      "version": 1,
+      "versionHistory": [
+        {
+          "version": 1,
+          "destinationSectors": [
+            "CEB",
+            "CRK"
+          ],
+          "canonicalRouting": "CEB/CRK",
+          "changedAt": "2026-11-24T15:00:00.000Z",
+          "changedBy": "System AOCC",
+          "reason": "Initial authoritative multi-sector setup",
+          "source": "Manual Control Settings Routing"
+        }
+      ]
+    },
+    {
+      "id": "rout-EK0348",
+      "airlineCode": "EK",
+      "flightNumber": "348",
+      "canonicalFlightKey": "EK0348",
+      "routingType": "Multi-Sector",
+      "destinationSectors": [
+        "SIN",
+        "PNH"
+      ],
+      "canonicalRouting": "SIN/PNH",
+      "active": true,
+      "source": "Manual Control Settings Routing",
+      "notes": "Authoritative multi-sector configuration for EK348 (Singapore / Phnom Penh).",
+      "createdAt": "2026-11-24T15:00:00.000Z",
+      "createdBy": "System AOCC",
+      "updatedAt": "2026-11-24T15:00:00.000Z",
+      "updatedBy": "System AOCC",
+      "version": 1,
+      "versionHistory": [
+        {
+          "version": 1,
+          "destinationSectors": [
+            "SIN",
+            "PNH"
+          ],
+          "canonicalRouting": "SIN/PNH",
+          "changedAt": "2026-11-24T15:00:00.000Z",
+          "changedBy": "System AOCC",
+          "reason": "Initial authoritative multi-sector setup",
+          "source": "Manual Control Settings Routing"
+        }
+      ]
+    },
+    {
+      "id": "rout-EK0384",
+      "airlineCode": "EK",
+      "flightNumber": "384",
+      "canonicalFlightKey": "EK0384",
+      "routingType": "Multi-Sector",
+      "destinationSectors": [
+        "BKK",
+        "HKG"
+      ],
+      "canonicalRouting": "BKK/HKG",
+      "active": true,
+      "source": "Manual Control Settings Routing",
+      "notes": "Authoritative multi-sector configuration for EK384 (Bangkok / Hong Kong).",
+      "createdAt": "2026-11-24T15:00:00.000Z",
+      "createdBy": "System AOCC",
+      "updatedAt": "2026-11-24T15:00:00.000Z",
+      "updatedBy": "System AOCC",
+      "version": 1,
+      "versionHistory": [
+        {
+          "version": 1,
+          "destinationSectors": [
+            "BKK",
+            "HKG"
+          ],
+          "canonicalRouting": "BKK/HKG",
+          "changedAt": "2026-11-24T15:00:00.000Z",
+          "changedBy": "System AOCC",
+          "reason": "Initial authoritative multi-sector setup",
+          "source": "Manual Control Settings Routing"
+        }
+      ]
+    },
+    {
+      "id": "rout-EK0412",
+      "airlineCode": "EK",
+      "flightNumber": "412",
+      "canonicalFlightKey": "EK0412",
+      "routingType": "Multi-Sector",
+      "destinationSectors": [
+        "SYD",
+        "CHC"
+      ],
+      "canonicalRouting": "SYD/CHC",
+      "active": true,
+      "source": "Manual Control Settings Routing",
+      "notes": "Authoritative multi-sector configuration for EK412 (Sydney / Christchurch).",
+      "createdAt": "2026-11-24T15:00:00.000Z",
+      "createdBy": "System AOCC",
+      "updatedAt": "2026-11-24T15:00:00.000Z",
+      "updatedBy": "System AOCC",
+      "version": 1,
+      "versionHistory": [
+        {
+          "version": 1,
+          "destinationSectors": [
+            "SYD",
+            "CHC"
+          ],
+          "canonicalRouting": "SYD/CHC",
+          "changedAt": "2026-11-24T15:00:00.000Z",
+          "changedBy": "System AOCC",
+          "reason": "Initial authoritative multi-sector setup",
+          "source": "Manual Control Settings Routing"
+        }
+      ]
+    },
+    {
+      "id": "rout-EK0414",
+      "airlineCode": "EK",
+      "flightNumber": "414",
+      "canonicalFlightKey": "EK0414",
+      "routingType": "Multi-Sector",
+      "destinationSectors": [
+        "SYD",
+        "CHC"
+      ],
+      "canonicalRouting": "SYD/CHC",
+      "active": true,
+      "source": "Manual Control Settings Routing",
+      "notes": "Authoritative multi-sector configuration for EK414 (Sydney / Christchurch).",
+      "createdAt": "2026-12-07T04:00:00.000Z",
+      "createdBy": "System AOCC",
+      "updatedAt": "2026-12-07T04:00:00.000Z",
+      "updatedBy": "System AOCC",
+      "version": 1,
+      "versionHistory": [
+        {
+          "version": 1,
+          "destinationSectors": [
+            "SYD",
+            "CHC"
+          ],
+          "canonicalRouting": "SYD/CHC",
+          "changedAt": "2026-12-07T04:00:00.000Z",
+          "changedBy": "System AOCC",
+          "reason": "Initial authoritative multi-sector setup",
+          "source": "Manual Control Settings Routing"
+        }
+      ]
+    },
+    {
+      "id": "rout-EK0787",
+      "airlineCode": "EK",
+      "flightNumber": "787",
+      "canonicalFlightKey": "EK0787",
+      "routingType": "Multi-Sector",
+      "destinationSectors": [
+        "ACC",
+        "ABJ"
+      ],
+      "canonicalRouting": "ACC/ABJ",
+      "active": true,
+      "source": "Manual Control Settings Routing",
+      "notes": "Authoritative multi-sector configuration for EK787 (Accra / Abidjan).",
+      "createdAt": "2026-11-24T15:00:00.000Z",
+      "createdBy": "System AOCC",
+      "updatedAt": "2026-11-24T15:00:00.000Z",
+      "updatedBy": "System AOCC",
+      "version": 1,
+      "versionHistory": [
+        {
+          "version": 1,
+          "destinationSectors": [
+            "ACC",
+            "ABJ"
+          ],
+          "canonicalRouting": "ACC/ABJ",
+          "changedAt": "2026-11-24T15:00:00.000Z",
+          "changedBy": "System AOCC",
+          "reason": "Initial authoritative multi-sector setup",
+          "source": "Manual Control Settings Routing"
+        }
+      ]
+    },
+    {
+      "id": "rout-EK0797",
+      "airlineCode": "EK",
+      "flightNumber": "797",
+      "canonicalFlightKey": "EK0797",
+      "routingType": "Multi-Sector",
+      "destinationSectors": [
+        "CKY",
+        "DSS"
+      ],
+      "canonicalRouting": "CKY/DSS",
+      "active": true,
+      "source": "Manual Control Settings Routing",
+      "notes": "Authoritative multi-sector configuration for EK797 (Conakry / Dakar).",
+      "createdAt": "2026-11-24T15:00:00.000Z",
+      "createdBy": "System AOCC",
+      "updatedAt": "2026-11-24T15:00:00.000Z",
+      "updatedBy": "System AOCC",
+      "version": 1,
+      "versionHistory": [
+        {
+          "version": 1,
+          "destinationSectors": [
+            "CKY",
+            "DSS"
+          ],
+          "canonicalRouting": "CKY/DSS",
+          "changedAt": "2026-11-24T15:00:00.000Z",
+          "changedBy": "System AOCC",
+          "reason": "Initial authoritative multi-sector setup",
+          "source": "Manual Control Settings Routing"
+        }
+      ]
+    },
+    {
+      "id": "rout-EK0255",
+      "airlineCode": "EK",
+      "flightNumber": "255",
+      "canonicalFlightKey": "EK0255",
+      "routingType": "Multi-Sector",
+      "destinationSectors": [
+        "BCN",
+        "MEX"
+      ],
+      "canonicalRouting": "BCN/MEX",
+      "active": true,
+      "source": "Manual Control Settings Routing",
+      "notes": "Authoritative multi-sector configuration for EK255 (Barcelona / Mexico City).",
+      "createdAt": "2026-11-24T15:00:00.000Z",
+      "createdBy": "System AOCC",
+      "updatedAt": "2026-11-24T15:00:00.000Z",
+      "updatedBy": "System AOCC",
+      "version": 1,
+      "versionHistory": [
+        {
+          "version": 1,
+          "destinationSectors": [
+            "BCN",
+            "MEX"
+          ],
+          "canonicalRouting": "BCN/MEX",
+          "changedAt": "2026-11-24T15:00:00.000Z",
+          "changedBy": "System AOCC",
+          "reason": "Initial authoritative multi-sector setup",
+          "source": "Manual Control Settings Routing"
+        }
+      ]
+    },
+    {
+      "id": "rout-EK0600",
+      "airlineCode": "EK",
+      "flightNumber": "600",
+      "canonicalFlightKey": "EK0600",
+      "routingType": "Single Destination",
+      "destinationSectors": [
+        "KHI"
+      ],
+      "canonicalRouting": "KHI",
+      "active": true,
+      "source": "Manual Control Settings Routing",
+      "notes": "Karachi operational routing",
+      "createdAt": "2026-11-24T15:00:00.000Z",
+      "createdBy": "System AOCC",
+      "updatedAt": "2026-11-24T15:00:00.000Z",
+      "updatedBy": "System AOCC",
+      "version": 1,
+      "versionHistory": [
+        {
+          "version": 1,
+          "destinationSectors": [
+            "KHI"
+          ],
+          "canonicalRouting": "KHI",
+          "changedAt": "2026-11-24T15:00:00.000Z",
+          "changedBy": "System AOCC",
+          "reason": "Initial authoritative setup",
+          "source": "Manual Control Settings Routing"
+        }
+      ]
+    },
+    {
+      "id": "rout-EK0585",
+      "airlineCode": "EK",
+      "flightNumber": "585",
+      "canonicalFlightKey": "EK0585",
+      "routingType": "Single Destination",
+      "destinationSectors": [
+        "DAC"
+      ],
+      "canonicalRouting": "DAC",
+      "active": true,
+      "source": "Manual Control Settings Routing",
+      "notes": "Dhaka operational routing",
+      "createdAt": "2026-11-24T15:00:00.000Z",
+      "createdBy": "System AOCC",
+      "updatedAt": "2026-11-24T15:00:00.000Z",
+      "updatedBy": "System AOCC",
+      "version": 1,
+      "versionHistory": [
+        {
+          "version": 1,
+          "destinationSectors": [
+            "DAC"
+          ],
+          "canonicalRouting": "DAC",
+          "changedAt": "2026-11-24T15:00:00.000Z",
+          "changedBy": "System AOCC",
+          "reason": "Initial authoritative setup",
+          "source": "Manual Control Settings Routing"
+        }
+      ]
+    },
+    {
+      "id": "rout-FZ0501",
+      "airlineCode": "FZ",
+      "flightNumber": "501",
+      "canonicalFlightKey": "FZ0501",
+      "routingType": "Single Destination",
+      "destinationSectors": [
+        "KHI"
+      ],
+      "canonicalRouting": "KHI",
+      "active": true,
+      "source": "Manual Control Settings Routing",
+      "notes": "flydubai Karachi routing",
+      "createdAt": "2026-11-24T15:00:00.000Z",
+      "createdBy": "System AOCC",
+      "updatedAt": "2026-11-24T15:00:00.000Z",
+      "updatedBy": "System AOCC",
+      "version": 1,
+      "versionHistory": [
+        {
+          "version": 1,
+          "destinationSectors": [
+            "KHI"
+          ],
+          "canonicalRouting": "KHI",
+          "changedAt": "2026-11-24T15:00:00.000Z",
+          "changedBy": "System AOCC",
+          "reason": "Initial authoritative setup",
+          "source": "Manual Control Settings Routing"
+        }
+      ]
+    }
+  ],
+  "sourcePriority": [
+    "Temporary Override",
+    "Seasonal Routing",
+    "Manual Control Settings Routing",
+    "Authorized Live Feed",
+    "Approved Static Reference"
+  ]
+}
