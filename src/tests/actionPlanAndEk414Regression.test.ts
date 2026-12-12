@@ -56,6 +56,7 @@ function startTestServer(port: number, extraEnv: Record<string, string> = {}): {
   const tsxBin = path.resolve(ROOT_DIR, 'node_modules/.bin/tsx');
   const proc = spawn(tsxBin, ['server.ts'], {
     cwd: ROOT_DIR,
+    shell: true,
     env: {
       ...process.env,
       PORT: String(port),

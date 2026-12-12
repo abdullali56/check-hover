@@ -1012,14 +1012,14 @@ function evaluateLetExpression(expr: string, position: any, parser: any): any {
     env.forEach((val, k) => {
       resolvedValExpr = resolvedValExpr.replace(new RegExp(`\\b${k}\\b`, 'g'), JSON.stringify(val));
     });
-    const valRes = parser.parse('=' + resolvedValExpr, position);
+    const valRes = parser.parse(resolvedValExpr, position);
     env.set(name, valRes);
   }
   let resolvedBody = body;
   env.forEach((val, k) => {
     resolvedBody = resolvedBody.replace(new RegExp(`\\b${k}\\b`, 'g'), JSON.stringify(val));
   });
-  return parser.parse('=' + resolvedBody, position);
+  return parser.parse(resolvedBody, position);
 }
 
 function evaluateLambdaExpression(expr: string, position: any, parser: any): any {
@@ -1030,9 +1030,9 @@ function evaluateLambdaExpression(expr: string, position: any, parser: any): any
   const parts = parseArgs(inner);
   const param = parts[0];
   const body = parts[1];
-  const evaluatedArg = parser.parse('=' + argVal, position);
+  const evaluatedArg = parser.parse(argVal, position);
   const resolvedBody = body.replace(new RegExp(`\\b${param}\\b`, 'g'), JSON.stringify(evaluatedArg));
-  return parser.parse('=' + resolvedBody, position);
+  return parser.parse(resolvedBody, position);
 }
 
 /**
