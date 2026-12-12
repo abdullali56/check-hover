@@ -3050,47 +3050,8 @@ export const OperationsFollowUpCenter: React.FC<OperationsFollowUpCenterProps> =
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5 xl:shrink-0">
-                {/* Group By Inbound Flight Toggle */}
-                <button
-                  type="button"
-                  onClick={() => setGroupByInboundFlight((prev) => !prev)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition-colors cursor-pointer border ${
-                    groupByInboundFlight
-                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                      : 'bg-[var(--theme-card)] text-[var(--theme-text-secondary)] border-[var(--theme-border)]/80 hover:text-[var(--theme-text)]'
-                  }`}
-                  title="Automatically organize records grouped by inbound flight across Active, Completed, and All tabs"
-                >
-                  Group By Inbound Flight {groupByInboundFlight ? '✓' : ''}
-                </button>
 
-                {/* Quick Toggle: ITT */}
-                <button
-                  type="button"
-                  onClick={() => setIttFilter((prev) => !prev)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition-colors cursor-pointer border ${
-                    ittFilter
-                      ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
-                      : 'bg-[var(--theme-card)] text-[var(--theme-text-secondary)] border-[var(--theme-border)]/80 hover:text-[var(--theme-text)]'
-                  }`}
-                >
-                  ITT Only
-                </button>
 
-                {/* Quick Toggle: Escort */}
-                <button
-                  type="button"
-                  onClick={() => setEscortFilter((prev) => !prev)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition-colors cursor-pointer border ${
-                    escortFilter
-                      ? 'bg-purple-500/20 text-purple-300 border-purple-500/40'
-                      : 'bg-[var(--theme-card)] text-[var(--theme-text-secondary)] border-[var(--theme-border)]/80 hover:text-[var(--theme-text)]'
-                  }`}
-                >
-                  Escorts Only
-                </button>
-              </div>
               </div>
 
               {/* Follow Up By: who is doing what, and what is still pending. Single scrolling row: the block height never grows with more names. */}
