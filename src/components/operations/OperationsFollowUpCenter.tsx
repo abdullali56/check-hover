@@ -151,14 +151,8 @@ export interface ActionPlanColumnContract {
 
 export const ACTION_PLAN_COLUMNS: readonly ActionPlanColumnContract[] = [
   { key: 'inboundFlt', label: 'InboundFlt', widthPx: 155, widthClass: 'w-[155px]', align: 'left' },
-  { key: 'sta', label: 'STA', widthPx: 88, widthClass: 'w-[88px]', align: 'center' },
-  { key: 'etaAta', label: 'ETA/ATA', widthPx: 88, widthClass: 'w-[88px]', align: 'center' },
-  { key: 'inboundBayGate', label: 'Bay/Gate', widthPx: 96, widthClass: 'w-[96px]', align: 'center' },
   { key: 'origin', label: 'Origin', widthPx: 72, widthClass: 'w-[72px]', align: 'center' },
   { key: 'outboundFlt', label: 'OutboundFlt', widthPx: 155, widthClass: 'w-[155px]', align: 'left' },
-  { key: 'std', label: 'STD', widthPx: 88, widthClass: 'w-[88px]', align: 'center' },
-  { key: 'etdAtd', label: 'ETD/ATD', widthPx: 88, widthClass: 'w-[88px]', align: 'center' },
-  { key: 'outboundBayGate', label: 'Bay/Gate', widthPx: 96, widthClass: 'w-[96px]', align: 'center' },
   { key: 'destination', label: 'Destination', widthPx: 82, widthClass: 'w-[82px]', align: 'center' },
   { key: 'classF', label: 'F', title: 'First Class', widthPx: 42, widthClass: 'w-[42px]', align: 'center' },
   { key: 'classJ', label: 'J', title: 'Business Class', widthPx: 42, widthClass: 'w-[42px]', align: 'center' },
@@ -175,42 +169,25 @@ export const ACTION_PLAN_COLUMNS: readonly ActionPlanColumnContract[] = [
   { key: 'followBy', label: 'Follow Up By', widthPx: 116, widthClass: 'w-[116px]', align: 'left' },
 ] as const;
 
-type ActionPlanStickyStage = 'inbound' | 'originOutbound' | 'destinationCabin' | 'statusRemarksFollowBy';
+// Header group bands: each band spans its columns in order, so the table reads in blocks
+// (arrival, departure, cabin split, connection, handling, follow-up) instead of one long run.
+export const ACTION_PLAN_GROUPS: readonly { label: string; keys: readonly string[] }[] = [
+  { label: 'Flight', keys: ['inboundFlt', 'origin', 'outboundFlt', 'destination'] },
+  { label: 'Cabin split', keys: ['classF', 'classJ', 'classW', 'classY', 'bags'] },
+  { label: 'Connection', keys: ['connTime', 'status'] },
+  { label: 'Handling actions', keys: ['hccAction', 'hccRemarks', 'tccAction', 'tccRemarks'] },
+  { label: 'Follow-up', keys: ['remarks', 'followBy'] },
+];
 
-const getActionPlanColumnStart = (key: string): number => {
-  const columnIndex = ACTION_PLAN_COLUMNS.findIndex((column) => column.key === key);
-  return ACTION_PLAN_COLUMNS.slice(0, columnIndex).reduce((total, column) => total + column.widthPx, 0);
-};
+const ACTION_PLAN_GROUP_START_KEYS = new Set(ACTION_PLAN_GROUPS.map((group) => group.keys[0]));
 
-const inboundStickyWidth = ACTION_PLAN_COLUMNS[0].widthPx;
-const originStickyWidth = ACTION_PLAN_COLUMNS.find((column) => column.key === 'origin')!.widthPx;
-const outboundStickyWidth = ACTION_PLAN_COLUMNS.find((column) => column.key === 'outboundFlt')!.widthPx;
-const destinationStickyWidth = ACTION_PLAN_COLUMNS.find((column) => column.key === 'destination')!.widthPx;
-const classFStickyWidth = ACTION_PLAN_COLUMNS.find((column) => column.key === 'classF')!.widthPx;
-const classJStickyWidth = ACTION_PLAN_COLUMNS.find((column) => column.key === 'classJ')!.widthPx;
-const classWStickyWidth = ACTION_PLAN_COLUMNS.find((column) => column.key === 'classW')!.widthPx;
-const statusStickyWidth = ACTION_PLAN_COLUMNS.find((column) => column.key === 'status')!.widthPx;
 const followByStickyWidth = ACTION_PLAN_COLUMNS.find((column) => column.key === 'followBy')!.widthPx;
-
-const originOutboundStickyStart = getActionPlanColumnStart('origin') - inboundStickyWidth;
-const destinationCabinStickyStart = getActionPlanColumnStart('destination') - inboundStickyWidth;
-const statusStickyStart = getActionPlanColumnStart('status') - inboundStickyWidth;
-
-const getActionPlanStickyStage = (scrollLeft: number): ActionPlanStickyStage => {
-  if (scrollLeft >= statusStickyStart) return 'statusRemarksFollowBy';
-  if (scrollLeft >= destinationCabinStickyStart) return 'destinationCabin';
-  if (scrollLeft >= originOutboundStickyStart) return 'originOutbound';
-  return 'inbound';
-};
 
 const ACTION_PLAN_STICKY_CSS = `
   [data-action-plan-sticky-stage] {
     isolation: isolate;
   }
-  [data-action-plan-sticky-stage="inbound"] [data-action-plan-column="inboundFlt"],
-  [data-action-plan-sticky-stage="originOutbound"] [data-action-plan-column="inboundFlt"],
-  [data-action-plan-sticky-stage="destinationCabin"] [data-action-plan-column="inboundFlt"],
-  [data-action-plan-sticky-stage="statusRemarksFollowBy"] [data-action-plan-column="inboundFlt"] {
+  [data-action-plan-sticky-stage] [data-action-plan-column="inboundFlt"] {
     position: sticky;
     left: 0;
     z-index: 15;
@@ -218,92 +195,9 @@ const ACTION_PLAN_STICKY_CSS = `
     background-clip: padding-box;
     opacity: 1;
     backdrop-filter: none;
-    box-shadow: inset -1px 0 0 var(--theme-border);
-  }
-  [data-action-plan-sticky-stage="inbound"] [data-action-plan-column="inboundFlt"] {
     box-shadow: inset -1px 0 0 var(--theme-border), 4px 0 10px -4px var(--theme-overlay);
   }
-  [data-action-plan-sticky-stage="originOutbound"] [data-action-plan-column="origin"] {
-    position: sticky;
-    left: ${inboundStickyWidth}px;
-    z-index: 15;
-    background-color: var(--theme-surface);
-    background-clip: padding-box;
-    opacity: 1;
-    backdrop-filter: none;
-    box-shadow: inset -1px 0 0 var(--theme-border);
-  }
-  [data-action-plan-sticky-stage="originOutbound"] [data-action-plan-column="outboundFlt"] {
-    position: sticky;
-    left: ${inboundStickyWidth + originStickyWidth}px;
-    z-index: 15;
-    background-color: var(--theme-surface);
-    background-clip: padding-box;
-    opacity: 1;
-    backdrop-filter: none;
-    box-shadow: inset -1px 0 0 var(--theme-border), 4px 0 10px -4px var(--theme-overlay);
-  }
-  [data-action-plan-sticky-stage="destinationCabin"] [data-action-plan-column="destination"] {
-    position: sticky;
-    left: ${inboundStickyWidth}px;
-    z-index: 15;
-    background-color: var(--theme-surface);
-    background-clip: padding-box;
-    opacity: 1;
-    backdrop-filter: none;
-    box-shadow: inset -1px 0 0 var(--theme-border);
-  }
-  [data-action-plan-sticky-stage="destinationCabin"] [data-action-plan-column="classF"] {
-    position: sticky;
-    left: ${inboundStickyWidth + destinationStickyWidth}px;
-    z-index: 15;
-    background-color: var(--theme-surface);
-    background-clip: padding-box;
-    opacity: 1;
-    backdrop-filter: none;
-    box-shadow: inset -1px 0 0 var(--theme-border);
-  }
-  [data-action-plan-sticky-stage="destinationCabin"] [data-action-plan-column="classJ"] {
-    position: sticky;
-    left: ${inboundStickyWidth + destinationStickyWidth + classFStickyWidth}px;
-    z-index: 15;
-    background-color: var(--theme-surface);
-    background-clip: padding-box;
-    opacity: 1;
-    backdrop-filter: none;
-    box-shadow: inset -1px 0 0 var(--theme-border);
-  }
-  [data-action-plan-sticky-stage="destinationCabin"] [data-action-plan-column="classW"] {
-    position: sticky;
-    left: ${inboundStickyWidth + destinationStickyWidth + classFStickyWidth + classJStickyWidth}px;
-    z-index: 15;
-    background-color: var(--theme-surface);
-    background-clip: padding-box;
-    opacity: 1;
-    backdrop-filter: none;
-    box-shadow: inset -1px 0 0 var(--theme-border);
-  }
-  [data-action-plan-sticky-stage="destinationCabin"] [data-action-plan-column="classY"] {
-    position: sticky;
-    left: ${inboundStickyWidth + destinationStickyWidth + classFStickyWidth + classJStickyWidth + classWStickyWidth}px;
-    z-index: 15;
-    background-color: var(--theme-surface);
-    background-clip: padding-box;
-    opacity: 1;
-    backdrop-filter: none;
-    box-shadow: inset -1px 0 0 var(--theme-border), 4px 0 10px -4px var(--theme-overlay);
-  }
-  [data-action-plan-sticky-stage="statusRemarksFollowBy"] [data-action-plan-column="status"] {
-    position: sticky;
-    left: ${inboundStickyWidth}px;
-    z-index: 15;
-    background-color: var(--theme-surface);
-    background-clip: padding-box;
-    opacity: 1;
-    backdrop-filter: none;
-    box-shadow: inset -1px 0 0 var(--theme-border), 4px 0 10px -4px var(--theme-overlay);
-  }
-  [data-action-plan-sticky-stage="statusRemarksFollowBy"] [data-action-plan-column="remarks"] {
+  [data-action-plan-sticky-stage] [data-action-plan-column="remarks"] {
     position: sticky;
     right: ${followByStickyWidth}px;
     z-index: 15;
@@ -313,7 +207,7 @@ const ACTION_PLAN_STICKY_CSS = `
     backdrop-filter: none;
     box-shadow: inset 1px 0 0 var(--theme-border), -4px 0 10px -4px var(--theme-overlay);
   }
-  [data-action-plan-sticky-stage="statusRemarksFollowBy"] [data-action-plan-column="followBy"] {
+  [data-action-plan-sticky-stage] [data-action-plan-column="followBy"] {
     position: sticky;
     right: 0;
     z-index: 15;
@@ -380,6 +274,33 @@ const ACTION_PLAN_STICKY_CSS = `
     background-color: var(--theme-hover);
     background-image: none;
   }
+  [data-action-plan-sticky-stage] thead tr[data-action-plan-group-band] th {
+    height: 22px;
+    padding: 2px 10px;
+    background-color: var(--theme-toolbar);
+    border-bottom: 1px solid var(--theme-border);
+    border-left: 1px solid var(--theme-border);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 8.5px;
+    font-weight: 800;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+    text-align: left;
+    white-space: nowrap;
+    color: var(--theme-text-secondary);
+  }
+  [data-action-plan-sticky-stage] thead tr[data-action-plan-group-band] th:first-child {
+    border-left: 0;
+  }
+  [data-action-plan-sticky-stage] :is(thead th, tbody td)[data-action-plan-group-start='true'] {
+    border-left: 2px solid var(--theme-border) !important;
+  }
+  [data-action-plan-sticky-stage] tbody tr[data-action-plan-row-state='tight'] td:first-child {
+    box-shadow: inset 3px 0 0 rgb(244 63 94 / 0.85), inset -1px 0 0 var(--theme-border);
+  }
+  :is([data-theme='dxb-light'], .theme-dxb-light) [data-action-plan-sticky-stage] tbody tr[data-action-plan-row-state='tight'] td:first-child {
+    box-shadow: inset 3px 0 0 rgb(245 158 11 / 0.9), inset -1px 0 0 var(--theme-border);
+  }
 `;
 
 interface ActionPlanColumnFilters {
@@ -401,9 +322,10 @@ const ACTION_PLAN_COLUMN_FILTERS: Record<
   followBy: { field: 'followUpBy', shortLabel: 'BY', placeholder: 'KHAN', ariaLabel: 'Filter follow-up assignee' },
 };
 
-export const ACTION_PLAN_TABLE_MIN_WIDTH = 2136;
+export const ACTION_PLAN_TABLE_MIN_WIDTH = 1592;
 const ACTION_PLAN_ROW_HEIGHT = 40;
-const displayCount = (value?: number | null) => (value === 0 ? '' : value ?? '');
+const displayCount = (value?: number | null) =>
+  value === 0 || value === null || value === undefined ? '·' : value;
 const ACTION_PLAN_ARRIVAL_AREA_FILTER_OPTIONS = [
   { id: 'ALPHA', label: 'Alpha' },
   { id: 'GOLF', label: 'Golf' },
@@ -464,11 +386,6 @@ const ActionPlanTableRowBase: React.FC<ActionPlanTableRowProps> = ({
     (isArrivalArrived ? 'ARRIVED' : 'SCHEDULED');
   const outboundStatusText =
     matchedConn?.outboundStatus || (isDepartureDeparted ? 'DEPARTED' : 'SCHEDULED');
-  const staValue = enriched?.effectiveSta || (plan.sta ? plan.sta.split('/')[0].trim() : '—');
-  const etaAtaValue =
-    enriched?.effectiveEtaAta ||
-    (plan.etaAta || plan.inboundEta || '—').split('/')[0].trim() ||
-    '—';
   const inboundBayGateDisplay =
     enriched?.effectiveBayGateDisplay ||
     plan.inboundBayGate ||
@@ -494,8 +411,8 @@ const ActionPlanTableRowBase: React.FC<ActionPlanTableRowProps> = ({
           ? 'bg-sky-500/20 hover:bg-sky-500/25 border-y-2 border-sky-400 text-[var(--theme-text)]'
           : isTightConnect
           ? isLight
-            ? 'bg-amber-100/80 hover:bg-amber-200/70 border-y border-amber-400/60 text-[var(--theme-text)]'
-            : 'bg-rose-500/15 hover:bg-rose-500/25 border-y border-rose-500/40 text-[var(--theme-text)]'
+            ? 'bg-amber-100/80 hover:bg-amber-200/70 text-[var(--theme-text)]'
+            : 'bg-rose-500/10 hover:bg-rose-500/15 text-[var(--theme-text)]'
           : 'hover:bg-[var(--theme-hover)] text-[var(--theme-text)]'
       }`}
     >
@@ -519,58 +436,32 @@ const ActionPlanTableRowBase: React.FC<ActionPlanTableRowProps> = ({
           <div className="mt-0.5 truncate">
             <span
               title={enriched?.liveAreaStatusNote || `Live arrival countdown: ${inboundStatusText}`}
-              className={`text-[9px] font-mono px-1.5 py-0.2 rounded inline-flex items-center gap-1 max-w-full truncate ${
+              className={`text-[9px] font-mono inline-flex items-center gap-1 max-w-full truncate ${
                 isArrivalArrived
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold'
-                  : isLiveMissing
-                  ? 'bg-amber-500/10 text-amber-300 border border-amber-500/30 font-medium'
-                  : 'bg-[var(--theme-card-secondary)] text-[var(--theme-text-secondary)] border border-transparent font-medium'
+                  ? 'px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold'
+                  : 'font-medium text-[var(--theme-text-secondary)]'
               }`}
             >
               <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${inboundDotColor}`}></span>
-              <span className="truncate">{inboundStatusText}</span>
+              <span className="truncate">{isLiveMissing ? 'No live match' : inboundStatusText}</span>
+              {!isLiveMissing &&
+                inboundBayGateDisplay &&
+                inboundBayGateDisplay !== '—' &&
+                inboundBayGateDisplay !== 'Unassigned' && (
+                  <span className="shrink-0">· {inboundBayGateDisplay}</span>
+                )}
             </span>
           </div>
         </div>
       </td>
 
-      {/* 2. STA (Strictly single-line tabular-nums, aligned to colgroup column 2) */}
-      <td className="box-border py-1 px-2.5 overflow-hidden text-ellipsis whitespace-nowrap [word-break:keep-all] [overflow-wrap:normal] [font-variant-numeric:tabular-nums] text-[var(--theme-text-secondary)] text-center font-mono w-[88px] align-middle">
-        {staValue}
-      </td>
-
-      {/* 3. ETA/ATA */}
-      <td className="box-border py-1 px-2.5 overflow-hidden text-ellipsis whitespace-nowrap [word-break:keep-all] [overflow-wrap:normal] [font-variant-numeric:tabular-nums] text-[var(--theme-text)] text-center font-mono font-medium w-[88px] align-middle">
-        {etaAtaValue}
-      </td>
-
-      {/* 4. Bay/Gate (Inbound — Live Arrival Source of Truth) */}
-      <td
-        className="box-border py-1 px-2.5 overflow-hidden text-ellipsis whitespace-nowrap text-center font-mono font-bold text-sky-300 w-[96px] align-middle"
-        title={enriched?.liveAreaStatusNote || `Area: ${resolvedAreaText}`}
-      >
-        <div className="flex flex-col items-center min-w-0 leading-tight">
-          <span className="truncate max-w-full">{inboundBayGateDisplay}</span>
-          <span
-            className={`text-[8px] font-mono truncate max-w-full ${
-              resolvedAreaText === 'Unmapped'
-                ? 'text-amber-400/90'
-                : 'text-emerald-400/90'
-            }`}
-            title={enriched?.ittDirectionLabel || `Arrival Area: ${resolvedAreaText}`}
-          >
-            {resolvedAreaText.toUpperCase()}
-          </span>
-        </div>
-      </td>
-
-      {/* 5. Origin */}
+      {/* 2. Origin */}
       <td data-action-plan-column="origin" className="box-border py-1 px-2.5 overflow-hidden text-ellipsis whitespace-nowrap text-center font-mono font-bold text-amber-200 w-[72px] align-middle">
         {plan.origin || 'DXB'}
       </td>
 
       {/* 6. OutboundFlt + Departure Live Status */}
-      <td data-action-plan-column="outboundFlt" className="box-border py-1 px-3 overflow-hidden whitespace-nowrap font-bold w-[155px] align-middle">
+      <td data-action-plan-column="outboundFlt" data-action-plan-group-start="true" className="box-border py-1 px-3 overflow-hidden whitespace-nowrap font-bold w-[155px] align-middle">
         <div className="flex flex-col min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
             <PlaneTakeoff className="w-3.5 h-3.5 text-sky-400 shrink-0" />
@@ -602,41 +493,7 @@ const ActionPlanTableRowBase: React.FC<ActionPlanTableRowProps> = ({
         </div>
       </td>
 
-      {/* 7. STD */}
-      <td className="box-border py-1 px-2.5 overflow-hidden text-ellipsis whitespace-nowrap [word-break:keep-all] [overflow-wrap:normal] [font-variant-numeric:tabular-nums] text-[var(--theme-text-secondary)] text-center font-mono w-[88px] align-middle">
-        {plan.std ? plan.std.split('/')[0].trim() : '—'}
-      </td>
-
-      {/* 8. ETD/ATD */}
-      <td className="box-border py-1 px-2.5 overflow-hidden text-ellipsis whitespace-nowrap [word-break:keep-all] [overflow-wrap:normal] [font-variant-numeric:tabular-nums] text-[var(--theme-text)] text-center font-mono font-medium w-[88px] align-middle">
-        {(plan.etdCtd || plan.outboundEtd || '—').split('/')[0].trim() || '—'}
-      </td>
-
-      {/* 9. Bay/Gate (Outbound) */}
-      <td className="box-border py-1 px-2.5 overflow-hidden text-ellipsis whitespace-nowrap text-center font-mono font-bold text-sky-300 w-[96px] align-middle">
-        <div className="flex flex-col items-center min-w-0">
-          <span className="truncate max-w-full">
-            {matchedConn?.matchedDepartureGate && matchedConn.matchedDepartureGate !== 'Unassigned'
-              ? (matchedConn.matchedDepartureStand
-                  ? `${matchedConn.matchedDepartureStand}/${matchedConn.matchedDepartureGate}`
-                  : matchedConn.matchedDepartureGate)
-              : (plan.outboundBayGate ||
-                  (plan.outboundStand && plan.outboundGate
-                    ? `${plan.outboundStand}/${plan.outboundGate}`
-                    : plan.outboundGate || '—'))}
-          </span>
-          {matchedConn?.matchedDepartureRecordId && (
-            <span
-              className="text-[8px] font-mono text-emerald-400/90 truncate max-w-full"
-              title={`Master Record: ${matchedConn.matchedDepartureRecordId}`}
-            >
-              LIVE MASTER
-            </span>
-          )}
-        </div>
-      </td>
-
-      {/* 10. Destination */}
+      {/* 3. Destination */}
       <td data-action-plan-column="destination" className="box-border py-1 px-2.5 overflow-hidden text-ellipsis whitespace-nowrap text-center font-mono font-bold text-amber-200 w-[82px] align-middle">
         {(() => {
           const resolvedDest = FlightRoutingService.resolveRouting(plan.outboundFlight, undefined, plan.destination);
@@ -653,7 +510,7 @@ const ActionPlanTableRowBase: React.FC<ActionPlanTableRowProps> = ({
       </td>
 
       {/* 11. F */}
-      <td data-action-plan-column="classF" className="box-border py-1 px-2 overflow-hidden text-center font-mono w-[42px] align-middle [font-variant-numeric:tabular-nums]">
+      <td data-action-plan-column="classF" data-action-plan-group-start="true" className="box-border py-1 px-2 overflow-hidden text-center font-mono w-[42px] align-middle [font-variant-numeric:tabular-nums]">
         <span className={plan.classF && plan.classF > 0 ? 'text-amber-300 font-bold' : 'text-[var(--theme-text-secondary)]'}>
           {displayCount(plan.classF)}
         </span>
@@ -686,7 +543,7 @@ const ActionPlanTableRowBase: React.FC<ActionPlanTableRowProps> = ({
       </td>
 
       {/* 16. Conn Time */}
-      <td className="box-border py-1 px-2.5 overflow-hidden text-center whitespace-nowrap font-mono font-bold w-[88px] align-middle [font-variant-numeric:tabular-nums]">
+      <td data-action-plan-column="connTime" data-action-plan-group-start="true" className="box-border py-1 px-2.5 overflow-hidden text-center whitespace-nowrap font-mono font-bold w-[88px] align-middle [font-variant-numeric:tabular-nums]">
         <span
           className={`px-2 py-0.5 rounded text-[11px] ${
             isTightConnect
@@ -718,7 +575,7 @@ const ActionPlanTableRowBase: React.FC<ActionPlanTableRowProps> = ({
         />
       </td>
 
-      <td className="box-border py-1 px-2 overflow-hidden w-[108px] align-middle">
+      <td data-action-plan-column="hccAction" data-action-plan-group-start="true" className="box-border py-1 px-2 overflow-hidden w-[108px] align-middle">
         <input
           type="text"
           key={plan.hccAction || ''}
@@ -764,14 +621,26 @@ const ActionPlanTableRowBase: React.FC<ActionPlanTableRowProps> = ({
       </td>
 
       {/* 18. Remarks */}
-      <td data-action-plan-column="remarks" className="box-border py-1 px-3 overflow-hidden whitespace-nowrap font-mono w-[128px] align-middle">
+      <td data-action-plan-column="remarks" data-action-plan-group-start="true" className="box-border py-1 px-3 overflow-hidden whitespace-nowrap font-mono w-[128px] align-middle">
         <div className="flex flex-col leading-tight min-w-0">
           {plan.remarks ? (
-            <span className="font-black text-rose-500 uppercase tracking-wider text-[11px] truncate" title={plan.remarks}>
-              {plan.remarks}
-            </span>
+            /HEAVY/i.test(plan.remarks) ? (
+              <span
+                className="inline-flex max-w-full items-center truncate rounded bg-rose-500 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide text-[var(--theme-on-accent)]"
+                title={plan.remarks}
+              >
+                {plan.remarks}
+              </span>
+            ) : (
+              <span
+                className="truncate text-[11px] font-bold uppercase tracking-wide text-[var(--theme-text)]"
+                title={plan.remarks}
+              >
+                {plan.remarks}
+              </span>
+            )
           ) : (
-            <span className="text-[var(--theme-text-secondary)]">—</span>
+            <span className="text-[var(--theme-text-secondary)] opacity-60">—</span>
           )}
           {plan.followUpRemarks && (
             <span
@@ -791,12 +660,12 @@ const ActionPlanTableRowBase: React.FC<ActionPlanTableRowProps> = ({
             type="text"
             key={plan.staffAssigned || ''}
             defaultValue={plan.staffAssigned || ''}
-            placeholder="e.g. KHAN"
+            placeholder="Add name"
             aria-label={`Follow Up By for ${plan.inboundFlight} to ${plan.outboundFlight}`}
             title="Enter your name to self-assign, or enter another staff member. Saved for all users."
             onClick={(event) => event.stopPropagation()}
             onBlur={(event) => onEditField(plan.id, 'staffAssigned', event.currentTarget.value)}
-            className="w-full min-w-0 rounded px-1 py-1 bg-transparent text-[10px] font-mono text-[var(--theme-text)] placeholder:text-[var(--theme-text-secondary)] outline-none focus:bg-[var(--theme-card-secondary)] focus:ring-1 focus:ring-amber-500"
+            className="w-full min-w-0 rounded px-1 py-1 bg-transparent text-[10px] font-mono text-[var(--theme-text)] placeholder:text-transparent focus:placeholder:text-[var(--theme-text-secondary)] outline-none focus:bg-[var(--theme-card-secondary)] focus:ring-1 focus:ring-amber-500"
           />
           {plan.sourceRecordId && onViewSourceAudit && (
             <button
@@ -891,7 +760,6 @@ const ActionPlanGrid: React.FC<ActionPlanGridProps> = React.memo(({
   const OVERSCAN = 8;
   const [tableScrollTop, setTableScrollTop] = useState<number>(0);
   const [tableContainerHeight, setTableContainerHeight] = useState<number>(640);
-  const [stickyStage, setStickyStage] = useState<ActionPlanStickyStage>('inbound');
   const tableContainerRef = useRef<HTMLDivElement>(null);
   const scrollRafRef = useRef<number | null>(null);
   const lastVirtualStartIndexRef = useRef<number>(-1);
@@ -899,7 +767,6 @@ const ActionPlanGrid: React.FC<ActionPlanGridProps> = React.memo(({
   const handleTableScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
     const targetScroll = e.currentTarget.scrollTop;
     const newStartIndex = Math.max(0, Math.floor(targetScroll / ROW_HEIGHT) - OVERSCAN);
-    setStickyStage(getActionPlanStickyStage(e.currentTarget.scrollLeft));
 
     // Only trigger state update when the virtual row window actually shifts
     if (newStartIndex !== lastVirtualStartIndexRef.current) {
@@ -961,7 +828,7 @@ const ActionPlanGrid: React.FC<ActionPlanGridProps> = React.memo(({
     <div className="bg-[var(--theme-card)] border border-[var(--theme-border)] rounded-2xl overflow-hidden shadow-2xl">
       <div
         className="overflow-x-auto max-h-[660px] overflow-y-auto relative border border-[var(--theme-border)] rounded-lg shadow-inner"
-        data-action-plan-sticky-stage={stickyStage}
+        data-action-plan-sticky-stage="inbound"
         ref={tableContainerRef}
         onScroll={handleTableScroll}
       >
@@ -976,37 +843,21 @@ const ActionPlanGrid: React.FC<ActionPlanGridProps> = React.memo(({
             ))}
           </colgroup>
           <thead className="sticky top-0 z-30 bg-[var(--theme-toolbar)]">
-            <tr className="bg-[var(--theme-toolbar)]">
-              {ACTION_PLAN_COLUMNS.map((col) => {
-                const filter = ACTION_PLAN_COLUMN_FILTERS[col.key];
-                if (!filter) {
-                  return <th key={`filter-${col.key}`} data-action-plan-column={col.key} aria-hidden="true" className="p-1 bg-[var(--theme-toolbar)]" />;
-                }
-
-                return (
-                  <th key={`filter-${col.key}`} data-action-plan-column={col.key} className="p-1 align-top bg-[var(--theme-toolbar)]">
-                    <label className="flex min-w-0 flex-col gap-0.5">
-                      <span className="text-[8px] font-mono font-bold tracking-wider text-[var(--theme-text-secondary)]">
-                        {filter.shortLabel}
-                      </span>
-                      <input
-                        type="search"
-                        aria-label={filter.ariaLabel}
-                        placeholder={filter.placeholder}
-                        value={columnFilters[filter.field]}
-                        onChange={(event) => onColumnFilterChange(filter.field, event.target.value)}
-                        className="w-full min-w-0 rounded border border-[var(--theme-border)] bg-[var(--theme-card)] px-1.5 py-1 text-[10px] font-mono text-[var(--theme-text)] placeholder:text-[var(--theme-text-secondary)] focus:border-amber-500 focus:outline-none"
-                      />
-                    </label>
-                  </th>
-                );
-              })}
+            {/* Group band: Flight, Cabin split, Connection, Handling, Follow-up */}
+            <tr data-action-plan-group-band="true" className="bg-[var(--theme-toolbar)]">
+              {ACTION_PLAN_GROUPS.map((group) => (
+                <th key={group.label} colSpan={group.keys.length} scope="colgroup">
+                  {group.label}
+                </th>
+              ))}
             </tr>
+            {/* Column names come before the filter boxes, so you read the column first */}
             <tr className="bg-[var(--theme-toolbar)] border-b border-[var(--theme-border)] text-[11px] font-mono text-[var(--theme-text)] uppercase tracking-wider select-none shadow-md">
               {ACTION_PLAN_COLUMNS.map((col) => (
                 <th
                   key={col.key}
                   data-action-plan-column={col.key}
+                  data-action-plan-group-start={ACTION_PLAN_GROUP_START_KEYS.has(col.key) ? 'true' : undefined}
                   title={col.title}
                   className={`box-border py-1.5 bg-[var(--theme-toolbar)] overflow-hidden text-ellipsis whitespace-nowrap [word-break:keep-all] [overflow-wrap:normal] [font-variant-numeric:tabular-nums] ${
                     col.align === 'center' ? 'text-center' : 'text-left'
@@ -1017,6 +868,28 @@ const ActionPlanGrid: React.FC<ActionPlanGridProps> = React.memo(({
                   {col.label}
                 </th>
               ))}
+            </tr>
+            {/* Filter boxes sit under the names they filter */}
+            <tr className="bg-[var(--theme-toolbar)]">
+              {ACTION_PLAN_COLUMNS.map((col) => {
+                const filter = ACTION_PLAN_COLUMN_FILTERS[col.key];
+                if (!filter) {
+                  return <th key={`filter-${col.key}`} data-action-plan-column={col.key} aria-hidden="true" className="p-1 bg-[var(--theme-toolbar)]" />;
+                }
+
+                return (
+                  <th key={`filter-${col.key}`} data-action-plan-column={col.key} className="p-1 align-top bg-[var(--theme-toolbar)]">
+                    <input
+                      type="search"
+                      aria-label={filter.ariaLabel}
+                      placeholder={filter.placeholder}
+                      value={columnFilters[filter.field]}
+                      onChange={(event) => onColumnFilterChange(filter.field, event.target.value)}
+                      className="w-full min-w-0 rounded border border-[var(--theme-border)] bg-[var(--theme-card)] px-1.5 py-1 text-center text-[10px] font-mono text-[var(--theme-text)] placeholder:text-[var(--theme-text-secondary)] focus:border-amber-500 focus:outline-none"
+                    />
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--theme-border)] font-mono text-xs">
