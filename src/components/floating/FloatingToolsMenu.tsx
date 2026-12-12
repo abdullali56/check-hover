@@ -638,14 +638,15 @@ export const FloatingToolsDock: React.FC<FloatingToolsMenuProps> = ({
         <button
           type="button"
           onClick={() => setIsOpen((prev) => !prev)}
-          className="flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-[var(--theme-card)]/90 hover:bg-[var(--theme-card)] text-[var(--theme-text)] border-2 border-[var(--theme-border)] hover:border-amber-500/60 shadow-2xl backdrop-blur-md transition-all cursor-pointer group"
+          className="flex items-center gap-2.5 p-1.5 sm:px-4 sm:py-2.5 rounded-2xl bg-[var(--theme-card)]/90 hover:bg-[var(--theme-card)] text-[var(--theme-text)] border-2 border-[var(--theme-border)] hover:border-amber-500/60 shadow-2xl backdrop-blur-md transition-all cursor-pointer group"
           aria-label="Toggle Floating Tools Workspace Hub"
           aria-expanded={isOpen}
         >
           <div className="w-6 h-6 rounded-lg bg-amber-500/20 text-amber-500 flex items-center justify-center">
             <Layers className="w-3.5 h-3.5 group-hover:rotate-12 transition-transform" />
           </div>
-          <span className="text-xs font-mono font-bold tracking-tight">Floating Tools</span>
+          {/* Phone shows the icon only, so the dock stays small. */}
+          <span className="hidden sm:inline text-xs font-mono font-bold tracking-tight">Floating Tools</span>
           {openFloatingCount > 0 && (
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
           )}

@@ -94,6 +94,8 @@ export interface ActionPlanFilterCriteria {
   searchQuery: string;
   columnFilters: ActionPlanColumnFilterValues;
   hideCompleted?: boolean;
+  /** 'ALL' = every row, 'ASSIGNED' = any name, 'UNASSIGNED' = pending, or an exact staff name. */
+  assigneeFilter?: string;
 }
 
 export interface ActionPlanFilterAndCountResult {
@@ -105,6 +107,11 @@ export interface ActionPlanFilterAndCountResult {
   connectionStatusOptions: {
     options: Array<{ id: string; label: string; count: number }>;
     scopedCount: number;
+  };
+  assigneeOptions: {
+    options: Array<{ id: string; label: string; count: number }>;
+    scopedCount: number;
+    assignedCount: number;
   };
   lifecycleTabCounts: {
     ACTIVE: number;
@@ -132,6 +139,35 @@ const UNASSIGNED_TOKENS = new Set([
   'undefined',
   'unknown',
 ]);
+
+/** Follow Up By values that mean nobody is assigned yet. */
+const UNASSIGNED_ASSIGNEE_TOKENS = new Set([
+  '',
+  '—',
+  '-',
+  '--',
+  'N/A',
+  'NA',
+  'NONE',
+  'TBA',
+  'TBC',
+  'PENDING',
+  'UNASSIGNED',
+  'NOT ASSIGNED',
+]);
+
+export const ACTION_PLAN_ASSIGNEE_ALL = 'ALL';
+export const ACTION_PLAN_ASSIGNEE_ANY = 'ASSIGNED';
+export const ACTION_PLAN_ASSIGNEE_NONE = 'UNASSIGNED';
+
+/**
+ * Normalizes the Follow Up By name: trimmed, single-spaced, upper case.
+ * Returns '' when nobody is assigned yet.
+ */
+export function normalizeActionPlanAssignee(raw?: string | null): string {
+  const clean = (raw || '').trim().replace(/\s+/g, ' ').toUpperCase();
+  return UNASSIGNED_ASSIGNEE_TOKENS.has(clean) ? '' : clean;
+}
 
 export function toArrivalAreaLabel(raw?: string | null): ActionPlanArrivalAreaLabel {
   const clean = (raw || '').trim().toUpperCase();
@@ -800,6 +836,7 @@ function matchesBaseCriteriaWithoutFacets(
     const matchesOutboundGate = (plan.outboundBayGate || plan.outboundGate || '').toUpperCase().includes(q);
     const matchesInboundBayGate = item.effectiveBayGateDisplay.toUpperCase().includes(q);
     const matchesArea = item.resolvedArrivalArea.toUpperCase().includes(q);
+    const matchesAssignee = (plan.staffAssigned || '').toUpperCase().includes(q);
     if (
       !matchesIn &&
       !matchesOut &&
@@ -807,7 +844,8 @@ function matchesBaseCriteriaWithoutFacets(
       !matchesDestName &&
       !matchesOutboundGate &&
       !matchesInboundBayGate &&
-      !matchesArea
+      !matchesArea &&
+      !matchesAssignee
     ) {
       return false;
     }
@@ -826,10 +864,16 @@ export function filterAndCountEnrichedActionPlans(
 ): ActionPlanFilterAndCountResult {
   let activeCount = 0;
   let completedCount = 0;
+  // Follow Up By facet: '' key = pending (not assigned yet)
+  const assigneeCounts = new Map<string, number>();
+  let assigneeScopedCount = 0;
+  let assignedCount = 0;
 
   const statusAllSet = new Map<string, number>();
   for (const item of enrichedItems) {
     const status = (item.plan.statusText || 'CONNECT').trim().toUpperCase() || 'CONNECT';
+    const seededAssignee = normalizeActionPlanAssignee(item.plan.staffAssigned);
+    if (seededAssignee && !assigneeCounts.has(seededAssignee)) assigneeCounts.set(seededAssignee, 0);
     if (!statusAllSet.has(status)) statusAllSet.set(status, 0);
 
     if (item.lifecycleStatus === 'COMPLETED') {
@@ -872,7 +916,24 @@ export function filterAndCountEnrichedActionPlans(
       statusScopedCount++;
     }
 
+    const assigneeKey = normalizeActionPlanAssignee(item.plan.staffAssigned);
+    const requestedAssignee = (criteria.assigneeFilter || ACTION_PLAN_ASSIGNEE_ALL)
+      .trim()
+      .toUpperCase();
+    const matchesAssignee =
+      requestedAssignee === ACTION_PLAN_ASSIGNEE_ALL ||
+      (requestedAssignee === ACTION_PLAN_ASSIGNEE_NONE && assigneeKey === '') ||
+      (requestedAssignee === ACTION_PLAN_ASSIGNEE_ANY && assigneeKey !== '') ||
+      (assigneeKey !== '' && assigneeKey === requestedAssignee);
+
+    // Assignee badge counts ignore the assignee filter itself, so every name keeps its scoped count.
     if (matchesConnStatus && matchesArea) {
+      assigneeCounts.set(assigneeKey, (assigneeCounts.get(assigneeKey) || 0) + 1);
+      assigneeScopedCount++;
+      if (assigneeKey !== '') assignedCount++;
+    }
+
+    if (matchesConnStatus && matchesArea && matchesAssignee) {
       filteredItems.push(item);
     }
   }
@@ -888,6 +949,22 @@ export function filterAndCountEnrichedActionPlans(
         a.label.localeCompare(b.label)
       ),
       scopedCount: statusScopedCount,
+    },
+    assigneeOptions: {
+      options: [
+        { id: ACTION_PLAN_ASSIGNEE_ANY, label: 'Assigned', count: assignedCount },
+        {
+          id: ACTION_PLAN_ASSIGNEE_NONE,
+          label: 'Not Assigned (Pending)',
+          count: assigneeCounts.get('') || 0,
+        },
+        ...Array.from(assigneeCounts.entries())
+          .filter(([name]) => name !== '')
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .map(([name, count]) => ({ id: name, label: name, count })),
+      ],
+      scopedCount: assigneeScopedCount,
+      assignedCount,
     },
     lifecycleTabCounts: {
       ACTIVE: activeCount,

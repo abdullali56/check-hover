@@ -591,7 +591,56 @@ async function runTests() {
     assertEqual(prioRes[1].resolvedArrivalArea, 'Golf', 'Priority 2 record classified Golf');
   }
 
-  console.log('\n[Result] ALL 9 ACTION PLAN LIVE-ARRIVAL & AREA FILTER TESTS PASSED!\n');
+  // ------------------------------------------------------------------
+  // Test 10: Follow Up By Assignee Facet (Assigned / Not Assigned Pending / names)
+  // ------------------------------------------------------------------
+  console.log('\n[Test 10] Follow Up By Assignee Facet Counts & Pending Filter');
+  {
+    const enriched = enrichActionPlanRecords(
+      [
+        makeActionPlan({ id: 'AP-ASG-1', inboundFlight: 'EK0711', staffAssigned: 'KHAN' }),
+        makeActionPlan({ id: 'AP-ASG-2', inboundFlight: 'EK0712', staffAssigned: 'khan ' }),
+        makeActionPlan({ id: 'AP-ASG-3', inboundFlight: 'EK0713', staffAssigned: 'RAJ' }),
+        makeActionPlan({ id: 'AP-ASG-4', inboundFlight: 'EK0714', staffAssigned: 'PENDING' }),
+      ],
+      []
+    );
+    const base = {
+      lifecycleTab: 'ACTIVE' as const,
+      arrivalAreaFilter: 'ALL' as const,
+      connectionStatusFilter: 'ALL',
+      ittFilter: false,
+      escortFilter: false,
+      searchQuery: '',
+      columnFilters: DEFAULT_COL_FILTERS,
+    };
+    const all = filterAndCountEnrichedActionPlans(enriched, { ...base, assigneeFilter: 'ALL' });
+    const pending = filterAndCountEnrichedActionPlans(enriched, { ...base, assigneeFilter: 'UNASSIGNED' });
+    const khan = filterAndCountEnrichedActionPlans(enriched, { ...base, assigneeFilter: 'KHAN' });
+    const anyAssigned = filterAndCountEnrichedActionPlans(enriched, { ...base, assigneeFilter: 'ASSIGNED' });
+
+    const counts: Record<string, number> = {};
+    all.assigneeOptions.options.forEach((option) => {
+      counts[option.id] = option.count;
+    });
+
+    assertEqual(counts.KHAN, 2, 'KHAN count is 2 (name trimmed and upper-cased)');
+    assertEqual(counts.RAJ, 1, 'RAJ count is 1');
+    assertEqual(counts.UNASSIGNED, 1, 'PENDING value is counted as Not Assigned (Pending)');
+    assertEqual(counts.ASSIGNED, 3, 'Assigned count is the sum of all names');
+    assertEqual(pending.filteredItems.length, 1, 'Not Assigned (Pending) shows exactly the pending row');
+    assertEqual(pending.filteredItems[0].plan.id, 'AP-ASG-4', 'Pending filter returns AP-ASG-4');
+    assertEqual(khan.filteredItems.length, 2, 'Name filter shows only that person rows');
+    assertEqual(anyAssigned.filteredItems.length, 3, 'Assigned filter shows all assigned rows');
+    assertEqual(all.assigneeOptions.options[0].id, 'ASSIGNED', 'Assigned chip is listed first');
+    assertEqual(
+      all.assigneeOptions.options[1].id,
+      'UNASSIGNED',
+      'Not Assigned (Pending) chip is listed second'
+    );
+  }
+
+  console.log('\n[Result] ALL 10 ACTION PLAN LIVE-ARRIVAL & AREA FILTER TESTS PASSED!\n');
 }
 
 runTests().catch((err) => {
