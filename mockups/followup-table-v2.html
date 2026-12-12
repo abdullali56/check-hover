@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Connection Follow-Up — layout proposal</title>
+<style>
+  :root {
+    --bg: #f4f6f9;
+    --surface: #ffffff;
+    --band: #eef1f6;
+    --line: #dde3ec;
+    --line-strong: #c6cedb;
+    --ink: #1b2430;
+    --ink-2: #55606f;
+    --ink-3: #8b95a3;
+    --amber: #a86400;
+    --sky: #0b6ba8;
+    --rose: #b3123c;
+    --rose-soft: #fdf0f3;
+    --green: #0f7a55;
+    --zebra: #fafbfd;
+    --focus: #f7c948;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 28px 24px 40px;
+    background: var(--bg);
+    color: var(--ink);
+    font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap { max-width: 1640px; margin: 0 auto; }
+
+  /* ---------- page head ---------- */
+  .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 14px; }
+  .eyebrow { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); font-weight: 700; }
+  h1 { margin: 2px 0 0; font-size: 19px; letter-spacing: -.01em; font-weight: 750; }
+  h1 span { color: var(--ink-2); font-weight: 600; }
+  .meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 24px; padding: 0 9px; border-radius: 999px;
+    border: 1px solid var(--line-strong); background: var(--surface);
+    font-size: 11px; font-weight: 650; color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .pill .k { color: var(--ink); font-weight: 800; }
+  .pill.rose { border-color: #efc2cd; background: var(--rose-soft); color: #8d1030; }
+  .swatch { width: 8px; height: 8px; border-radius: 2px; }
+
+  /* ---------- table shell ---------- */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: 0 1px 2px rgb(16 24 40 / .05), 0 8px 24px -18px rgb(16 24 40 / .35);
+    overflow: hidden;
+  }
+
+  .scroller { overflow-x: auto; }
+
+  table { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 1500px; table-layout: fixed; }
+
+  col.c-in { width: 126px; }
+  col.c-org { width: 68px; }
+  col.c-out { width: 142px; }
+  col.c-cab { width: 46px; }
+  col.c-y { width: 52px; }
+  col.c-bags { width: 60px; }
+  col.c-conn { width: 86px; }
+  col.c-stat { width: 116px; }
+  col.c-act { width: 114px; }
+  col.c-rem { width: 130px; }
+  col.c-rmk { width: 128px; }
+  col.c-by { width: 124px; }
+
+  /* ---------- head rows ---------- */
+  thead th { text-align: left; }
+
+  .grp th {
+    height: 26px;
+    padding: 0 10px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    border-left: 1px solid var(--line);
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+  .grp th:first-child { border-left: 0; }
+  .grp th.g-flight { color: #7a5200; }
+  .grp th.g-cabin { color: #33507a; }
+  .grp th.g-conn { color: #1d5f47; }
+  .grp th.g-handle { color: #5b3f7a; }
+  .grp th.g-follow { color: #8d1030; }
+
+  .cols th {
+    height: 30px;
+    padding: 0 10px;
+    background: var(--band);
+    border-bottom: 1px solid var(--line-strong);
+    border-left: 1px solid var(--line-strong);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+    color: var(--ink);
+    white-space: nowrap;
+    position: sticky; top: 0; z-index: 3;
+  }
+  .cols th:first-child { border-left: 0; }
+  .cols th.c { text-align: center; }
+  .cols th .hint { display: block; font-size: 8.5px; letter-spacing: .06em; font-weight: 650; color: var(--ink-3); text-transform: none; }
+
+  /* ---------- filter row: below the names, quiet ---------- */
+  .filters th {
+    padding: 5px 6px 6px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line-strong);
+    border-left: 1px solid var(--line);
+    vertical-align: middle;
+  }
+  .filters th:first-child { border-left: 0; }
+  .filters input {
+    width: 100%; height: 24px;
+    padding: 0 6px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: #fbfcfe;
+    color: var(--ink);
+    font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .filters input::placeholder { color: #aab3c0; font-weight: 500; }
+  .filters input:focus { outline: 2px solid var(--focus); outline-offset: -1px; border-color: var(--focus); background: #fff; }
+  .filters .gap { display: block; height: 24px; }
+  .reset {
+    height: 24px; padding: 0 8px; width: 100%;
+    border: 1px dashed var(--line-strong); border-radius: 6px;
+    background: transparent; color: var(--ink-3);
+    font: 700 10px/1 ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: .04em; text-transform: uppercase; cursor: pointer;
+  }
+
+  /* ---------- body ---------- */
+  tbody td {
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--line);
+    border-left: 1px solid #eef1f6;
+    vertical-align: middle;
+    background: var(--surface);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  tbody td:first-child { border-left: 0; }
+  tbody tr:nth-child(even) td { background: var(--zebra); }
+  tbody tr:hover td { background: #f2f7fb; }
+
+  /* group separators: a real vertical rule between the five groups */
+  .sep { border-left: 1px solid var(--line-strong) !important; }
+
+  /* tight / heavy rows: one accent bar, one soft tint, no red text everywhere */
+  tbody tr.is-heavy td { background: var(--rose-soft); }
+  tbody tr.is-heavy:hover td { background: #fbe6ec; }
+  tbody tr.is-heavy td:first-child { box-shadow: inset 3px 0 0 var(--rose); }
+
+  .flt {
+    display: block;
+    font: 800 13px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    letter-spacing: .01em;
+    color: var(--amber);
+  }
+  .flt.out { color: var(--sky); }
+  .sub {
+    display: block;
+    margin-top: 2px;
+    font-size: 9.5px;
+    line-height: 1.2;
+    color: var(--ink-3);
+    font-weight: 600;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sub.warn { color: #8d1030; }
+  .sub.live::before {
+    content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 50%;
+    background: #1f9d6b; margin-right: 4px; vertical-align: 1px;
+  }
+
+  .origin {
+    text-align: center;
+    font: 800 12px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--ink-2);
+    letter-spacing: .02em;
+  }
+
+  .num {
+    text-align: center;
+    font: 600 12px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-2);
+  }
+  .num.has { color: var(--ink); font-weight: 800; }
+  .num .zero { color: #c3cad6; font-weight: 500; }
+
+  .chip {
+    display: inline-flex; align-items: center; justify-content: center;
+    height: 20px; padding: 0 7px; border-radius: 5px;
+    font: 800 11px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    border: 1px solid transparent;
+  }
+  .chip.plain { background: #f1f4f8; border-color: var(--line-strong); color: var(--ink-2); }
+  .chip.tight { background: #fde8ed; border-color: #eab4c2; color: #9d1136; }
+
+  .status { text-align: left; }
+  .state {
+    display: inline-flex; align-items: center; gap: 5px;
+    font: 800 10px/1 ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: .06em; text-transform: uppercase;
+  }
+  .state .led { width: 6px; height: 6px; border-radius: 50%; background: #e0a325; }
+  .state.done .led { background: var(--green); }
+  .state.done { color: var(--green); }
+  .state.active { color: #8a5a00; }
+  .kind { display: block; margin-top: 2px; font-size: 9.5px; font-weight: 700; color: var(--green); letter-spacing: .05em; }
+
+  .entry {
+    width: 100%; height: 26px;
+    padding: 0 6px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--ink);
+    font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .entry::placeholder { color: transparent; }
+  .entry:hover { border-color: var(--line); background: #fff; }
+  .entry:focus { border-color: var(--focus); background: #fff; outline: 2px solid #fbe7a1; outline-offset: -1px; }
+  .entry:focus::placeholder { color: #b3bcc9; }
+  .entry.empty-dash::placeholder { color: #c3cad6; }
+
+  .remark { display: flex; align-items: center; gap: 6px; min-height: 26px; }
+  .tag {
+    display: inline-flex; align-items: center; height: 19px; padding: 0 6px;
+    border-radius: 4px; font: 800 9.5px/1 ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: .07em; text-transform: uppercase;
+  }
+  .tag.heavy { background: var(--rose); color: #fff; }
+  .tag.itt { background: #e6f4fb; color: var(--sky); border: 1px solid #bcdeef; }
+  .none { color: #c3cad6; font-weight: 600; }
+
+  /* ---------- footer ---------- */
+  .foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 10px 14px;
+    background: #fbfcfe;
+    border-top: 1px solid var(--line-strong);
+    font-size: 11.5px; color: var(--ink-2);
+  }
+  .foot strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .foot .keys { display: flex; gap: 14px; flex-wrap: wrap; }
+  .foot .keys span { display: inline-flex; align-items: center; gap: 5px; }
+
+  .tag.heavy { letter-spacing: .08em; }
+
+  /* ---------- notes ---------- */
+  .notes { margin-top: 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px 22px; }
+  .note { display: flex; gap: 8px; font-size: 12px; color: var(--ink-2); }
+  .note b { color: var(--ink); font-weight: 700; }
+  .note .n {
+    flex: 0 0 auto; width: 18px; height: 18px; border-radius: 50%;
+    background: #e6ebf3; color: #33415c;
+    font: 800 10px/18px ui-sans-serif, system-ui, sans-serif; text-align: center;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="head">
+    <div>
+      <div class="eyebrow">DXB OPS &middot; Action Plan</div>
+      <h1>Connection Follow-Up <span>— layout proposal</span></h1>
+    </div>
+    <div class="meta">
+      <span class="pill"><span class="swatch" style="background:var(--amber)"></span>Inbound</span>
+      <span class="pill"><span class="swatch" style="background:var(--sky)"></span>Outbound</span>
+      <span class="pill rose"><span class="swatch" style="background:var(--rose)"></span>Heavy load</span>
+      <span class="pill"><span class="k">13</span> connections</span>
+      <span class="pill"><span class="k">21:04</span> updated</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="scroller">
+      <table>
+        <colgroup>
+          <col class="c-in" /><col class="c-org" /><col class="c-out" />
+          <col class="c-cab" /><col class="c-cab" /><col class="c-cab" /><col class="c-y" /><col class="c-bags" />
+          <col class="c-conn" /><col class="c-stat" />
+          <col class="c-act" /><col class="c-rem" /><col class="c-act" /><col class="c-rem" />
+          <col class="c-rmk" /><col class="c-by" />
+        </colgroup>
+
+        <thead>
+          <tr class="grp">
+            <th class="g-flight" colspan="3">Flight</th>
+            <th class="g-cabin" colspan="5">Cabin split</th>
+            <th class="g-conn" colspan="2">Connection</th>
+            <th class="g-handle" colspan="4">Handling actions</th>
+            <th class="g-follow" colspan="2">Follow-up</th>
+          </tr>
+
+          <tr class="cols">
+            <th>Inbound</th>
+            <th class="c">Origin</th>
+            <th class="sep">Outbound</th>
+            <th class="c sep" title="First">F</th>
+            <th class="c" title="Business">J</th>
+            <th class="c" title="Premium Economy">W</th>
+            <th class="c" title="Economy">Y</th>
+            <th class="c" title="Bags">Bags</th>
+            <th class="c sep">Conn Time</th>
+            <th class="c">Status</th>
+            <th class="sep">HCC Action</th>
+            <th>HCC Remarks</th>
+            <th>TCC Action</th>
+            <th>TCC Remarks</th>
+            <th class="sep">Remarks</th>
+            <th>Follow Up By</th>
+          </tr>
+
+          <tr class="filters">
+            <th><input type="search" value="220" aria-label="Filter inbound flight" /></th>
+            <th><input type="search" placeholder="ORG" aria-label="Filter origin" /></th>
+            <th class="sep"><input type="search" value="542" aria-label="Filter outbound flight" /></th>
+            <th class="sep"><span class="gap"></span></th>
+            <th><span class="gap"></span></th>
+            <th><span class="gap"></span></th>
+            <th><span class="gap"></span></th>
+            <th><span class="gap"></span></th>
+            <th class="sep"><span class="gap"></span></th>
+            <th><span class="gap"></span></th>
+            <th class="sep"><span class="gap"></span></th>
+            <th><span class="gap"></span></th>
+            <th><span class="gap"></span></th>
+            <th><span class="gap"></span></th>
+            <th class="sep"><span class="gap"></span></th>
+            <th><input type="search" placeholder="BY" aria-label="Filter follow-up assignee" /></th>
+          </tr>
+        </thead>
+
+        <tbody>
+          <!-- 1 -->
+          <tr>
+            <td><span class="flt">EK0236</span><span class="sub">no live match</span></td>
+            <td class="origin">ORD</td>
+            <td class="sep"><span class="flt out">EK0542</span><span class="sub">Departs in 2h 29m</span></td>
+            <td class="num sep"><span class="zero">&middot;</span></td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num has">12</td>
+            <td class="num has">23</td>
+            <td class="sep" style="text-align:center"><span class="chip plain">01:30</span></td>
+            <td class="status"><span class="state active"><span class="led"></span>Active</span><span class="kind">CONNECT</span></td>
+            <td class="sep"><input class="entry" aria-label="HCC action EK0236 to EK0542" /></td>
+            <td><input class="entry" aria-label="HCC remarks EK0236 to EK0542" /></td>
+            <td><input class="entry" aria-label="TCC action EK0236 to EK0542" /></td>
+            <td><input class="entry" aria-label="TCC remarks EK0236 to EK0542" /></td>
+            <td class="sep"><div class="remark"><span class="none">&mdash;</span></div></td>
+            <td><input class="entry" aria-label="Follow up by EK0236 to EK0542" placeholder="Add name" /></td>
+          </tr>
+
+          <!-- 2 -->
+          <tr>
+            <td><span class="flt">EK0220</span><span class="sub">no live match</span></td>
+            <td class="origin">MCO</td>
+            <td class="sep"><span class="flt out">EK0314</span><span class="sub">Departs in 2h 29m</span></td>
+            <td class="num sep has">1</td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="sep" style="text-align:center"><span class="chip plain">01:20</span></td>
+            <td class="status"><span class="state active"><span class="led"></span>Active</span><span class="kind">CONNECT</span></td>
+            <td class="sep"><input class="entry" aria-label="HCC action EK0220 to EK0314" /></td>
+            <td><input class="entry" aria-label="HCC remarks EK0220 to EK0314" /></td>
+            <td><input class="entry" aria-label="TCC action EK0220 to EK0314" /></td>
+            <td><input class="entry" aria-label="TCC remarks EK0220 to EK0314" /></td>
+            <td class="sep"><div class="remark"><span class="none">&mdash;</span></div></td>
+            <td><input class="entry" aria-label="Follow up by EK0220 to EK0314" placeholder="Add name" /></td>
+          </tr>
+
+          <!-- 3 -->
+          <tr>
+            <td><span class="flt">EK0220</span><span class="sub">no live match</span></td>
+            <td class="origin">MCO</td>
+            <td class="sep"><span class="flt out">EK0542</span><span class="sub">Departs in 2h 29m</span></td>
+            <td class="num sep"><span class="zero">&middot;</span></td>
+            <td class="num has">1</td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num has">2</td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="sep" style="text-align:center"><span class="chip plain">01:20</span></td>
+            <td class="status"><span class="state active"><span class="led"></span>Active</span><span class="kind">CONNECT</span></td>
+            <td class="sep"><input class="entry" aria-label="HCC action EK0220 to EK0542" /></td>
+            <td><input class="entry" aria-label="HCC remarks EK0220 to EK0542" /></td>
+            <td><input class="entry" aria-label="TCC action EK0220 to EK0542" /></td>
+            <td><input class="entry" aria-label="TCC remarks EK0220 to EK0542" /></td>
+            <td class="sep"><div class="remark"><span class="none">&mdash;</span></div></td>
+            <td><input class="entry" aria-label="Follow up by EK0220 to EK0542" placeholder="Add name" /></td>
+          </tr>
+
+          <!-- 4 -->
+          <tr>
+            <td><span class="flt">EK0216</span><span class="sub">no live match</span></td>
+            <td class="origin">LAX</td>
+            <td class="sep"><span class="flt out">EK0542</span><span class="sub">Departs in 2h 29m</span></td>
+            <td class="num sep"><span class="zero">&middot;</span></td>
+            <td class="num has">1</td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num has">6</td>
+            <td class="num has">10</td>
+            <td class="sep" style="text-align:center"><span class="chip plain">01:15</span></td>
+            <td class="status"><span class="state active"><span class="led"></span>Active</span><span class="kind">CONNECT</span></td>
+            <td class="sep"><input class="entry" aria-label="HCC action EK0216 to EK0542" /></td>
+            <td><input class="entry" aria-label="HCC remarks EK0216 to EK0542" /></td>
+            <td><input class="entry" aria-label="TCC action EK0216 to EK0542" /></td>
+            <td><input class="entry" aria-label="TCC remarks EK0216 to EK0542" /></td>
+            <td class="sep"><div class="remark"><span class="none">&mdash;</span></div></td>
+            <td><input class="entry" aria-label="Follow up by EK0216 to EK0542" placeholder="Add name" /></td>
+          </tr>
+
+          <!-- 5 -->
+          <tr>
+            <td><span class="flt">EK0072</span><span class="sub">no live match</span></td>
+            <td class="origin">CDG</td>
+            <td class="sep"><span class="flt out">EK0314</span><span class="sub">Departs in 2h 29m</span></td>
+            <td class="num sep has">1</td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num has">1</td>
+            <td class="num has">1</td>
+            <td class="sep" style="text-align:center"><span class="chip plain">01:12</span></td>
+            <td class="status"><span class="state active"><span class="led"></span>Active</span><span class="kind">CONNECT</span></td>
+            <td class="sep"><input class="entry" aria-label="HCC action EK0072 to EK0314" /></td>
+            <td><input class="entry" aria-label="HCC remarks EK0072 to EK0314" /></td>
+            <td><input class="entry" aria-label="TCC action EK0072 to EK0314" /></td>
+            <td><input class="entry" aria-label="TCC remarks EK0072 to EK0314" /></td>
+            <td class="sep"><div class="remark"><span class="none">&mdash;</span></div></td>
+            <td><input class="entry" aria-label="Follow up by EK0072 to EK0314" placeholder="Add name" /></td>
+          </tr>
+
+          <!-- 6 -->
+          <tr class="is-heavy">
+            <td><span class="flt">EK0072</span><span class="sub warn">no live match</span></td>
+            <td class="origin">CDG</td>
+            <td class="sep"><span class="flt out">EK0542</span><span class="sub">Departs in 2h 29m</span></td>
+            <td class="num sep has">3</td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num has">20</td>
+            <td class="num has">27</td>
+            <td class="sep" style="text-align:center"><span class="chip plain">01:12</span></td>
+            <td class="status"><span class="state active"><span class="led"></span>Active</span><span class="kind">CONNECT</span></td>
+            <td class="sep"><input class="entry" aria-label="HCC action EK0072 to EK0542" /></td>
+            <td><input class="entry" aria-label="HCC remarks EK0072 to EK0542" /></td>
+            <td><input class="entry" aria-label="TCC action EK0072 to EK0542" /></td>
+            <td><input class="entry" aria-label="TCC remarks EK0072 to EK0542" /></td>
+            <td class="sep"><div class="remark"><span class="tag heavy">Heavy load</span></div></td>
+            <td><input class="entry" aria-label="Follow up by EK0072 to EK0542" placeholder="Add name" /></td>
+          </tr>
+
+          <!-- 7 -->
+          <tr>
+            <td><span class="flt">EK0238</span><span class="sub">no live match</span></td>
+            <td class="origin">BOS</td>
+            <td class="sep"><span class="flt out">EK0314</span><span class="sub">Departs in 2h 29m</span></td>
+            <td class="num sep"><span class="zero">&middot;</span></td>
+            <td class="num has">1</td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num has">2</td>
+            <td class="sep" style="text-align:center"><span class="chip plain">01:11</span></td>
+            <td class="status"><span class="state active"><span class="led"></span>Active</span><span class="kind">CONNECT</span></td>
+            <td class="sep"><input class="entry" aria-label="HCC action EK0238 to EK0314" /></td>
+            <td><input class="entry" aria-label="HCC remarks EK0238 to EK0314" /></td>
+            <td><input class="entry" aria-label="TCC action EK0238 to EK0314" /></td>
+            <td><input class="entry" aria-label="TCC remarks EK0238 to EK0314" /></td>
+            <td class="sep"><div class="remark"><span class="none">&mdash;</span></div></td>
+            <td><input class="entry" aria-label="Follow up by EK0238 to EK0314" placeholder="Add name" /></td>
+          </tr>
+
+          <!-- 8 -->
+          <tr class="is-heavy">
+            <td><span class="flt">EK0238</span><span class="sub warn">no live match</span></td>
+            <td class="origin">BOS</td>
+            <td class="sep"><span class="flt out">EK0542</span><span class="sub">Departs in 2h 29m</span></td>
+            <td class="num sep"><span class="zero">&middot;</span></td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num has">20</td>
+            <td class="num has">30</td>
+            <td class="sep" style="text-align:center"><span class="chip plain">01:11</span></td>
+            <td class="status"><span class="state active"><span class="led"></span>Active</span><span class="kind">CONNECT</span></td>
+            <td class="sep"><input class="entry" aria-label="HCC action EK0238 to EK0542" /></td>
+            <td><input class="entry" aria-label="HCC remarks EK0238 to EK0542" /></td>
+            <td><input class="entry" aria-label="TCC action EK0238 to EK0542" /></td>
+            <td><input class="entry" aria-label="TCC remarks EK0238 to EK0542" /></td>
+            <td class="sep"><div class="remark"><span class="tag heavy">Heavy load</span></div></td>
+            <td><input class="entry" aria-label="Follow up by EK0238 to EK0542" placeholder="Add name" /></td>
+          </tr>
+
+          <!-- 9 -->
+          <tr>
+            <td><span class="flt">EK0768</span><span class="sub">no live match</span></td>
+            <td class="origin">JNB</td>
+            <td class="sep"><span class="flt out">EK0344</span><span class="sub">Departs in 2h 59m</span></td>
+            <td class="num sep"><span class="zero">&middot;</span></td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num has">1</td>
+            <td class="num has">2</td>
+            <td class="sep" style="text-align:center"><span class="chip plain">01:28</span></td>
+            <td class="status"><span class="state active"><span class="led"></span>Active</span><span class="kind">CONNECT</span></td>
+            <td class="sep"><input class="entry" aria-label="HCC action EK0768 to EK0344" /></td>
+            <td><input class="entry" aria-label="HCC remarks EK0768 to EK0344" /></td>
+            <td><input class="entry" aria-label="TCC action EK0768 to EK0344" /></td>
+            <td><input class="entry" aria-label="TCC remarks EK0768 to EK0344" /></td>
+            <td class="sep"><div class="remark"><span class="none">&mdash;</span></div></td>
+            <td><input class="entry" aria-label="Follow up by EK0768 to EK0344" placeholder="Add name" /></td>
+          </tr>
+
+          <!-- 10 -->
+          <tr>
+            <td><span class="flt">EK0768</span><span class="sub">no live match</span></td>
+            <td class="origin">JNB</td>
+            <td class="sep"><span class="flt out">EK0522</span><span class="sub">Departs in 2h 59m</span></td>
+            <td class="num sep"><span class="zero">&middot;</span></td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num has">1</td>
+            <td class="num has">2</td>
+            <td class="sep" style="text-align:center"><span class="chip plain">01:28</span></td>
+            <td class="status"><span class="state active"><span class="led"></span>Active</span><span class="kind">CONNECT</span></td>
+            <td class="sep"><input class="entry" aria-label="HCC action EK0768 to EK0522" /></td>
+            <td><input class="entry" aria-label="HCC remarks EK0768 to EK0522" /></td>
+            <td><input class="entry" aria-label="TCC action EK0768 to EK0522" /></td>
+            <td><input class="entry" aria-label="TCC remarks EK0768 to EK0522" /></td>
+            <td class="sep"><div class="remark"><span class="none">&mdash;</span></div></td>
+            <td><input class="entry" aria-label="Follow up by EK0768 to EK0522" placeholder="Add name" /></td>
+          </tr>
+
+          <!-- 11 -->
+          <tr>
+            <td><span class="flt">EK0768</span><span class="sub">no live match</span></td>
+            <td class="origin">JNB</td>
+            <td class="sep"><span class="flt out">EK0512</span><span class="sub">Departs in 2h 59m</span></td>
+            <td class="num sep"><span class="zero">&middot;</span></td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num has">1</td>
+            <td class="num has">1</td>
+            <td class="num has">3</td>
+            <td class="sep" style="text-align:center"><span class="chip plain">01:28</span></td>
+            <td class="status"><span class="state active"><span class="led"></span>Active</span><span class="kind">CONNECT</span></td>
+            <td class="sep"><input class="entry" aria-label="HCC action EK0768 to EK0512" /></td>
+            <td><input class="entry" aria-label="HCC remarks EK0768 to EK0512" /></td>
+            <td><input class="entry" aria-label="TCC action EK0768 to EK0512" /></td>
+            <td><input class="entry" aria-label="TCC remarks EK0768 to EK0512" /></td>
+            <td class="sep"><div class="remark"><span class="none">&mdash;</span></div></td>
+            <td><input class="entry" aria-label="Follow up by EK0768 to EK0512" placeholder="Add name" /></td>
+          </tr>
+
+          <!-- 12 -->
+          <tr class="is-heavy">
+            <td><span class="flt">EK0226</span><span class="sub warn">no live match</span></td>
+            <td class="origin">SFO</td>
+            <td class="sep"><span class="flt out">EK0542</span><span class="sub">Departs in 2h 29m</span></td>
+            <td class="num sep has">3</td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num has">15</td>
+            <td class="num has">39</td>
+            <td class="sep" style="text-align:center"><span class="chip tight">00:53</span></td>
+            <td class="status"><span class="state active"><span class="led"></span>Active</span><span class="kind">CONNECT</span></td>
+            <td class="sep"><input class="entry" aria-label="HCC action EK0226 to EK0542" /></td>
+            <td><input class="entry" aria-label="HCC remarks EK0226 to EK0542" /></td>
+            <td><input class="entry" aria-label="TCC action EK0226 to EK0542" /></td>
+            <td><input class="entry" aria-label="TCC remarks EK0226 to EK0542" /></td>
+            <td class="sep"><div class="remark"><span class="tag heavy">Heavy load</span><span class="tag itt">ITT</span></div></td>
+            <td><input class="entry" aria-label="Follow up by EK0226 to EK0542" placeholder="Add name" /></td>
+          </tr>
+
+          <!-- 13 -->
+          <tr>
+            <td><span class="flt">EK0226</span><span class="sub">no live match</span></td>
+            <td class="origin">SFO</td>
+            <td class="sep"><span class="flt out">EK0522</span><span class="sub">Departs in 2h 59m</span></td>
+            <td class="num sep"><span class="zero">&middot;</span></td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num"><span class="zero">&middot;</span></td>
+            <td class="num has">2</td>
+            <td class="num has">6</td>
+            <td class="sep" style="text-align:center"><span class="chip plain">01:23</span></td>
+            <td class="status"><span class="state active"><span class="led"></span>Active</span><span class="kind">CONNECT</span></td>
+            <td class="sep"><input class="entry" aria-label="HCC action EK0226 to EK0522" /></td>
+            <td><input class="entry" aria-label="HCC remarks EK0226 to EK0522" /></td>
+            <td><input class="entry" aria-label="TCC action EK0226 to EK0522" /></td>
+            <td><input class="entry" aria-label="TCC remarks EK0226 to EK0522" /></td>
+            <td class="sep"><div class="remark"><span class="none">&mdash;</span></div></td>
+            <td><input class="entry" aria-label="Follow up by EK0226 to EK0522" placeholder="Add name" /></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="foot">
+      <div class="keys">
+        <span><strong>13</strong> connections</span>
+        <span><strong>3</strong> heavy load</span>
+        <span><strong>1</strong> tight (&lt; 60 min)</span>
+        <span><strong>0</strong> assigned</span>
+      </div>
+      <div class="keys">
+        <span>F First</span><span>J Business</span><span>W Premium</span><span>Y Economy</span>
+        <span>&middot; = empty</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="note"><span class="n">1</span><span><b>Groups.</b> One band over Flight, Cabin split, Connection, Handling and Follow-up. Vertical rules divide the same groups in the rows.</span></div>
+    <div class="note"><span class="n">2</span><span><b>Header order.</b> Group band, then column names, then the filter boxes. You read the column before you type in it.</span></div>
+    <div class="note"><span class="n">3</span><span><b>Less noise.</b> No "e.g. KHAN" on every row; the field shows "Add name" only when you focus it. Live status is small grey text, not a pill on every row.</span></div>
+    <div class="note"><span class="n">4</span><span><b>Numbers.</b> Cabin and bag counts are centered with fixed-width digits. An empty count shows a faint &middot; instead of a blank cell.</span></div>
+    <div class="note"><span class="n">5</span><span><b>Rows.</b> One zebra, one hover. Heavy load rows get one red bar on the left and one badge in Remarks, not red text across columns.</span></div>
+    <div class="note"><span class="n">6</span><span><b>Tight connect.</b> Conn time under 60 minutes turns red (00:53), other times stay neutral grey.</span></div>
+  </div>
+
+</div>
+</body>
+</html>

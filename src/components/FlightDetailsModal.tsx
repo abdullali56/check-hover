@@ -18,6 +18,7 @@ import {
   formatFlightNumber,
 } from '../utils/flightUtils';
 import { InboundArrivalTimingBlock } from './flight-details/InboundArrivalTimingBlock';
+import { useAnimatedClose } from '../utils/useAnimatedClose';
 import { resolveArrivalMapping, resolveDepartureMapping, resolveFlightGateAndStandDisplay } from '../utils/standGateMapping';
 import {
   X,
@@ -74,6 +75,7 @@ export const FlightDetailsModal: React.FC<FlightDetailsModalProps> = ({
 }) => {
   const store = useStandGateStore();
   const settings = store.operationalSettings;
+  const { isClosing, requestClose } = useAnimatedClose(onClose, 150);
   const { userId } = useDXBTheme();
   const operator = React.useMemo(() => {
     let name = '';
@@ -195,12 +197,12 @@ export const FlightDetailsModal: React.FC<FlightDetailsModalProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        requestClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, requestClose]);
 
   const handleToggleActionPlanExpand = React.useCallback((recordId: string) => {
     setExpandedActionPlanIds((prev) => ({
@@ -311,9 +313,11 @@ export const FlightDetailsModal: React.FC<FlightDetailsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-[var(--theme-overlay)] backdrop-blur-sm p-2 sm:p-4 animate-in fade-in duration-200"
+      className={`fixed inset-0 z-[100] flex items-center justify-center bg-[var(--theme-overlay)] backdrop-blur-sm p-2 sm:p-4 transition-none ${
+        isClosing ? 'animate-out fade-out duration-150' : 'animate-in fade-in duration-150'
+      }`}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) requestClose();
       }}
     >
       <div
@@ -322,7 +326,11 @@ export const FlightDetailsModal: React.FC<FlightDetailsModalProps> = ({
         aria-modal="true"
         aria-label={`Flight Details for ${f.flightNumber ? formatFlightNumber(f.flightNumber) : 'DXB Flight'}`}
         tabIndex={-1}
-        className="max-w-2xl w-full flex flex-col max-h-[92vh] sm:max-h-[90vh] bg-[var(--theme-modal)] border border-[var(--theme-border)] text-[var(--theme-text)] rounded-2xl shadow-2xl overflow-hidden outline-none"
+        className={`max-w-2xl w-full flex flex-col max-h-[92vh] sm:max-h-[90vh] bg-[var(--theme-modal)] border border-[var(--theme-border)] text-[var(--theme-text)] rounded-2xl shadow-2xl overflow-hidden outline-none ${
+          isClosing
+            ? 'animate-out fade-out zoom-out-95 duration-150'
+            : 'animate-in fade-in zoom-in-95 duration-150'
+        }`}
       >
         {/* Header */}
         <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-[var(--theme-border)] bg-[var(--theme-card)] flex items-center justify-between gap-3">
@@ -360,7 +368,7 @@ export const FlightDetailsModal: React.FC<FlightDetailsModalProps> = ({
             <button
               type="button"
               aria-label="Close flight details modal"
-              onClick={onClose}
+              onClick={requestClose}
               className="min-h-[36px] min-w-[36px] p-1.5 rounded-lg text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-card-secondary)] transition-colors flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 cursor-pointer"
             >
               <X className="w-5 h-5" />
@@ -1202,7 +1210,7 @@ export const FlightDetailsModal: React.FC<FlightDetailsModalProps> = ({
             Source: Live DXB AODB Flight Feed
           </div>
           <button
-            onClick={onClose}
+            onClick={requestClose}
             className="px-5 py-2 text-xs font-bold text-[var(--theme-on-warning)] bg-amber-500 hover:bg-amber-400 rounded-lg transition-colors shadow-sm"
           >
             Close Inspector
