@@ -356,9 +356,9 @@ const HeaderComponent: React.FC<HeaderProps> = ({
       data-design-path="DXB OPS → Top Bar → AOCC Header"
       className="border-b border-[var(--theme-border)] bg-[var(--theme-header-bg)] sticky top-0 z-50 w-full max-w-full overflow-hidden"
     >
-      <div className="w-full max-w-full px-2.5 sm:px-6 h-13 sm:h-16 flex items-center justify-between gap-1.5 sm:gap-3 min-w-0">
+      <div className="w-full max-w-full px-2.5 sm:px-6 py-1.5 flex flex-wrap items-center justify-between gap-1.5 sm:gap-3 min-w-0">
         {/* Left Section: Brand Title & AODB Stream Indicator */}
-        <div className="flex items-center gap-1.5 sm:gap-3 shrink min-w-0">
+        <div className="flex flex-col items-start gap-1 shrink min-w-0">
           <div 
             className="flex flex-col select-none"
             title="DXB OPS · AIRPORT OPERATIONS CONTROL CENTER"
@@ -380,7 +380,7 @@ const HeaderComponent: React.FC<HeaderProps> = ({
           {/* Mobile Connection Status Pill */}
           <div
             onClick={onOpenDeveloperCenter || onRefresh}
-            className={`flex lg:hidden items-center gap-1.5 px-2 py-1 rounded-lg border text-[10px] font-mono cursor-pointer transition-colors ${statusConfig.pillClass}`}
+            className={`flex lg:hidden items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-mono cursor-pointer transition-colors ${statusConfig.pillClass}`}
             title={`Connection Status: ${statusConfig.label} - Click for Diagnostics`}
           >
             <span className="relative flex h-2 w-2">
@@ -401,10 +401,10 @@ const HeaderComponent: React.FC<HeaderProps> = ({
           </div>
 
           {/* Desktop/Tablet Connection Status & AODB Stream Sync Box */}
-          <div className="hidden lg:flex items-center gap-2 ml-2">
+          <div className="hidden lg:flex items-center gap-1.5">
             <div
               onClick={onOpenDeveloperCenter || onRefresh}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-mono cursor-pointer transition-all ${statusConfig.pillClass}`}
+              className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-mono cursor-pointer transition-all ${statusConfig.pillClass}`}
               title={`Connection Monitoring: ${statusConfig.label}. Click to open Flight Diagnostics.`}
             >
               <span className="relative flex h-2 w-2">
@@ -444,7 +444,7 @@ const HeaderComponent: React.FC<HeaderProps> = ({
         {/* Center Navigation Bar (Desktop / Tablet) */}
         <nav
           aria-label="Operational Navigation"
-          className="hidden sm:flex items-center gap-1 bg-[var(--theme-card-secondary)] p-1 rounded-2xl border border-[var(--theme-border)] min-w-0 max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="hidden sm:flex order-3 lg:order-none basis-full lg:basis-auto justify-center lg:justify-start flex-wrap items-center gap-1 bg-[var(--theme-card-secondary)] p-1 rounded-2xl border border-[var(--theme-border)] min-w-0 max-w-full"
         >
           {navItems.map((item) => {
             const isActive = activeTab === item.id;
@@ -479,56 +479,49 @@ const HeaderComponent: React.FC<HeaderProps> = ({
 
         {/* Right Section: DXB OPS Comms Chat Bar + Fullscreen Button + DUTY SHIFT + Clocks */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {/* Dedicated Chat Bar in Header (Desktop / Tablet) */}
+          {/* Dedicated Chat Button in Header — icon only (Desktop / Tablet) */}
           <button
             onClick={onToggleChatDrawer || (() => onSelectTab('chat'))}
-            className={`hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl border transition-all cursor-pointer select-none group ${
+            aria-label={`${isChatDrawerOpen ? 'Close Chat' : 'Open Chat'} — ${onlineUsersCount} Online · #${currentChannelName}`}
+            className={`relative hidden sm:flex items-center justify-center p-2.5 rounded-xl border transition-all cursor-pointer select-none group ${
               isChatDrawerOpen || activeTab === 'chat'
                 ? 'bg-amber-500/15 border-amber-400 text-[var(--theme-text)] shadow-sm ring-1 ring-amber-400/40'
                 : unreadChatCount > 0
                 ? 'bg-rose-600/20 border-rose-500 text-[var(--theme-text)] animate-pulse shadow-md shadow-rose-600/30'
                 : 'bg-[var(--theme-card-secondary)] border-[var(--theme-border)] text-[var(--theme-text)] hover:bg-[var(--theme-hover)]'
             }`}
-            title={isChatDrawerOpen ? 'Close Chat' : 'Open Chat'}
+            title={`${onlineUsersCount} Online · #${currentChannelName}${unreadChatCount > 0 ? ` · ${unreadChatCount} unread` : ''} — ${isChatDrawerOpen ? 'Close Chat' : 'Open Chat'}`}
           >
-            <div className="w-6 h-6 rounded-md bg-amber-500/20 text-amber-500 flex items-center justify-center shrink-0">
-              <Radio className="w-3.5 h-3.5 animate-pulse" />
-            </div>
-            <div className="text-left font-sans">
-              <div className="text-xs font-bold flex items-center gap-1.5 leading-none text-[var(--theme-text)]">
-                <span>Chat</span>
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              </div>
-              <div className="text-[10px] text-[var(--theme-text-secondary)] font-mono mt-0.5 leading-none">
-                {onlineUsersCount} Online · #{currentChannelName}
-              </div>
+            <div className="relative flex items-center justify-center">
+              <Radio className="w-4 h-4 text-amber-500 animate-pulse" />
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse absolute -top-0.5 -right-0.5" />
             </div>
             {unreadChatCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-[var(--theme-on-accent)] font-mono font-bold text-[10px] animate-bounce shadow-sm">
+              <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-[var(--theme-on-accent)] font-mono font-bold text-[10px] leading-[18px] text-center animate-bounce shadow-sm">
                 {unreadChatCount}
               </span>
             )}
           </button>
 
-          {/* Dedicated Chat Button in Header (Mobile) */}
+          {/* Dedicated Chat Button in Header — icon only (Mobile) */}
           <button
             onClick={onToggleChatDrawer || (() => onSelectTab('chat'))}
-            className={`sm:hidden flex items-center gap-1 px-2 py-1 rounded-lg border transition-all cursor-pointer shrink-0 ${
+            aria-label={`Chat — ${onlineUsersCount} Online · #${currentChannelName}`}
+            className={`relative sm:hidden flex items-center justify-center p-2 rounded-lg border transition-all cursor-pointer shrink-0 ${
               isChatDrawerOpen || activeTab === 'chat'
                 ? 'bg-amber-500 text-[var(--theme-on-warning)] font-bold border-amber-400'
                 : unreadChatCount > 0
                 ? 'bg-rose-600 text-[var(--theme-on-accent)] font-bold border-rose-500 animate-pulse'
                 : 'bg-[var(--theme-card-secondary)] border-[var(--theme-border)] text-[var(--theme-text)]'
             }`}
-            title="Chat"
+            title={`${onlineUsersCount} Online · #${currentChannelName} — Chat`}
           >
             <div className="relative flex items-center">
               <Radio className="w-3 h-3 text-amber-500" />
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 absolute -top-0.5 -right-0.5" />
             </div>
-            <span className="text-[11px] font-bold font-sans">Chat</span>
             {unreadChatCount > 0 && (
-              <span className="px-1 py-0.2 rounded-full bg-rose-600 text-[var(--theme-on-accent)] font-mono font-bold text-[9px] animate-bounce">
+              <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-[16px] px-0.5 rounded-full bg-rose-600 text-[var(--theme-on-accent)] font-mono font-bold text-[9px] leading-[16px] text-center animate-bounce">
                 {unreadChatCount}
               </span>
             )}
