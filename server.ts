@@ -479,7 +479,12 @@ app.post('/api/stand-gate-mappings', (req: Request, res: Response) => {
 });
 
 // POST /api/live-flights/assign - Live direct mapping for unassigned flights
+// Only a signed-in operator may add or change a stand/gate (same check as flight notes).
 app.post('/api/live-flights/assign', (req: Request, res: Response) => {
+  const operator = getFlightNotesOperator(req);
+  if (!operator) {
+    return res.status(401).json({ success: false, error: 'Sign in as an operator to add or change a stand or gate.' });
+  }
   const { flightNumber, stand, gate, area } = req.body;
   if (!flightNumber || typeof flightNumber !== 'string') {
     return res.status(400).json({ success: false, error: 'Flight number is required' });

@@ -479,6 +479,7 @@ function AppWorkspaceContent() {
           onSearchChange={setSearchQuery}
           counts={counts}
           totalUnfilteredCount={allFlights.length}
+          compact={activeTab === 'all'}
         />
       )}
 
@@ -504,6 +505,7 @@ function AppWorkspaceContent() {
               updatedBy={chat.aoccBroadcast?.updatedBy}
               onTransmitBroadcast={chat.transmitAoccBroadcast}
               onOpenSettings={() => setActiveTab('settings')}
+              compact={activeTab === 'all'}
             />
           </div>
         )}
@@ -574,15 +576,29 @@ function AppWorkspaceContent() {
                   </div>
                 )}
 
-                {/* Module 3: Connection Alerts Panel */}
+                {/* Connection Alerts: compact summary strip on Overview. Full table stays on Alerts tab. */}
                 {store.operationalSettings.showConnectionAlertsModule !== false && (
-                  <div className="min-h-[440px] lg:col-span-2 w-full max-w-full min-w-0">
-                    <ConnectionAlertsPanel
-                      alerts={connectionAlerts}
-                      feedUnavailable={!!feedError && allFlights.length === 0}
-                      onRetry={() => fetchLiveFlights(true)}
-                      onQuickMap={handleOpenQuickMap}
-                    />
+                  <div className="lg:col-span-2 w-full max-w-full min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('alerts')}
+                      aria-label={`Connection alerts: ${connectionAlerts.length} total, ${connectionAlerts.filter((a) => a.severity === 'critical').length} critical. Open Alerts tab.`}
+                      className="w-full min-h-[44px] flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2.5 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-card)] text-left shadow-sm hover:shadow-md hover:bg-[var(--theme-hover)] transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 cursor-pointer"
+                    >
+                      <span className="text-xs sm:text-sm text-[var(--theme-text)]">
+                        <span className="font-bold">Connection alerts:</span>{' '}
+                        {connectionAlerts.length} total
+                        {connectionAlerts.some((a) => a.severity === 'critical') && (
+                          <>
+                            {' · '}
+                            <span className="font-bold text-rose-600">
+                              {connectionAlerts.filter((a) => a.severity === 'critical').length} critical
+                            </span>
+                          </>
+                        )}
+                      </span>
+                      <span className="text-xs font-semibold text-amber-600">View alerts →</span>
+                    </button>
                   </div>
                 )}
               </div>

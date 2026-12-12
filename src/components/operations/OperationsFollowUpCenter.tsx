@@ -354,6 +354,8 @@ const ACTION_PLAN_ARRIVAL_AREA_FILTER_OPTIONS = [
   { id: 'H1', label: 'H1' },
   { id: 'JULIET', label: 'Juliet' },
   { id: 'CHARLIE', label: 'Charlie' },
+  { id: 'CONCOURSE_D', label: 'Concourse D' },
+  { id: 'CONCOURSE_F', label: 'Concourse F' },
   { id: 'UNMAPPED', label: 'Unmapped' },
 ] as const;
 

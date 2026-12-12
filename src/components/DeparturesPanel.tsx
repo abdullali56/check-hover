@@ -32,8 +32,19 @@ interface DeparturesPanelProps {
   isAoccOverview?: boolean;
 }
 
-const DEPARTURE_CONCOURSES: DepartureConcourse[] = ['A', 'B', 'C'];
-export const AOCC_DEPARTURE_CONCOURSE_GRID_ORDER: DepartureConcourse[] = ['A', 'B', 'C'];
+const DEPARTURE_CONCOURSES: DepartureConcourse[] = ['A', 'B', 'C', 'D', 'Terminal 2'];
+export const AOCC_DEPARTURE_CONCOURSE_GRID_ORDER: DepartureConcourse[] = ['A', 'B', 'C', 'D', 'Terminal 2'];
+
+export function concourseLabel(conc: DepartureConcourse): string {
+  if (conc === 'Terminal 2') return 'Concourse F';
+  return `Concourse ${conc}`;
+}
+
+function concourseTerminalHelp(conc: DepartureConcourse): string {
+  if (conc === 'D') return ' (Terminal 1)';
+  if (conc === 'Terminal 2') return ' (Terminal 2)';
+  return '';
+}
 
 const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
   flights,
@@ -50,7 +61,9 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
     ? (store.operationalSettings.showAutoPlacardInAocc ?? false)
     : true;
   const { openTool } = useFloatingWorkspace();
-  const [displayCount, setDisplayCount] = useState<number>(100);
+  const [displayCount, setDisplayCount] = useState<number>(isAoccOverview ? 25 : 100);
+  const [overviewFiltersOpen, setOverviewFiltersOpen] = useState<boolean>(()=>{ try { return localStorage.getItem('dxb_aocc_dep_filters_open')==='1'; } catch { return false; } });
+  const toggleOverviewFilters = () => setOverviewFiltersOpen((v)=>{ const n=!v; try { localStorage.setItem('dxb_aocc_dep_filters_open', n?'1':'0'); } catch {} return n; });
   const [sortField, setSortField] = useState<'countdown' | 'time' | 'flight' | 'status' | 'concourse'>('countdown');
   const [sortAsc, setSortAsc] = useState<boolean>(true);
   useDXBTheme();
@@ -106,7 +119,7 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
     ? 'Loaded'
     : selectedConcourses.length === 0
     ? 'ALL'
-    : selectedConcourses.map((c) => `Concourse ${c}`).join(' + ');
+    : selectedConcourses.map((c) => concourseLabel(c)).join(' + ');
   const [selectedFlight, setSelectedFlight] = useState<DxbRawFlight | null>(null);
   const [previewModalArrangement, setPreviewModalArrangement] = useState<SavedArrangement | null>(null);
   const [now, setNow] = useState<number>(Date.now());
@@ -204,6 +217,7 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
       else if (g.startsWith('B')) sourceConc = 'B';
       else if (g.startsWith('C')) sourceConc = 'C';
       else if (g.startsWith('D')) sourceConc = 'D';
+      else if (g.startsWith('F')) sourceConc = 'Terminal 2';
     }
 
     const updatedFlights = [...(activePlacardState.flights || [])];
@@ -325,7 +339,7 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
     const flightEntries = Array.isArray(activePlacardState?.flights) ? activePlacardState.flights.slice(0, 8) : [];
     flightEntries.forEach((entry) => {
       if (!entry || (!entry.flightNumber && !entry.destinationCode)) return;
-      const conc = entry.sourceConcourse || (entry.gate ? (entry.gate.toUpperCase().startsWith('A') ? 'A' : entry.gate.toUpperCase().startsWith('B') ? 'B' : entry.gate.toUpperCase().startsWith('C') ? 'C' : undefined) : undefined);
+      const conc = entry.sourceConcourse || (entry.gate ? (entry.gate.toUpperCase().startsWith('A') ? 'A' : entry.gate.toUpperCase().startsWith('B') ? 'B' : entry.gate.toUpperCase().startsWith('C') ? 'C' : entry.gate.toUpperCase().startsWith('D') ? 'D' : entry.gate.toUpperCase().startsWith('F') ? 'Terminal 2' : undefined) : undefined);
       if (conc && counts[conc] !== undefined) {
         counts[conc]++;
       }
@@ -517,9 +531,6 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
                 </h2>
                 <MobileFontScaleControl />
               </div>
-              <div className="text-[11px] font-mono text-[var(--theme-text-secondary)]">
-                DXB Outbound Flights (Dubai Local Time GST / UTC+4) · {flights.length} active
-              </div>
             </div>
           </div>
 
@@ -673,7 +684,7 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
                   { border: 'border-cyan-500/40', text: 'text-cyan-500', bg: 'bg-cyan-500/10' },
                 ][slotIdx];
 
-                const sourceConc = entry?.sourceConcourse || (entry?.gate ? (entry.gate.toUpperCase().startsWith('A') ? 'A' : entry.gate.toUpperCase().startsWith('B') ? 'B' : entry.gate.toUpperCase().startsWith('C') ? 'C' : undefined) : undefined);
+                const sourceConc = entry?.sourceConcourse || (entry?.gate ? (entry.gate.toUpperCase().startsWith('A') ? 'A' : entry.gate.toUpperCase().startsWith('B') ? 'B' : entry.gate.toUpperCase().startsWith('C') ? 'C' : entry.gate.toUpperCase().startsWith('D') ? 'D' : entry.gate.toUpperCase().startsWith('F') ? 'Terminal 2' : undefined) : undefined);
                 const isHiddenByFilter = Boolean(
                   hasData &&
                   !showLoadedOnly &&
@@ -790,6 +801,13 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
 
         {/* Departure Filters: Concourse & Flight Status */}
         <div className="flex flex-col gap-2 pt-2 border-t text-xs border-[var(--theme-border)]">
+          {isAoccOverview && (
+            <button type="button" onClick={toggleOverviewFilters} aria-expanded={overviewFiltersOpen} aria-label="Departure filters" className="min-h-[40px] w-full flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg border border-blue-500/40 bg-blue-500/10 text-xs text-[var(--theme-text)] hover:bg-blue-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 cursor-pointer">
+              <span>Concourse: <strong>{showLoadedOnly ? 'Loaded' : selectedConcourses.length===0 ? `All (${activeFlights.length})` : selectedConcourses.map((c)=>concourseLabel(c)).join(', ')}</strong> · Status: <strong>{selectedStatuses.length===0 ? `All (${activeFlights.length})` : selectedStatuses.join(', ')}</strong></span>
+              <span className="font-semibold text-blue-600 shrink-0">{overviewFiltersOpen ? 'Hide filters ⌃' : 'Change filters ⌄'}</span>
+            </button>
+          )}
+          {(!isAoccOverview || overviewFiltersOpen) && (<>
           {/* Concourse Filter: Fixed 2x2 Operational Grid on AOCC Overview | Inline Bar on Standalone Departures Feed */}
           {isAoccOverview ? (
             <div className="flex flex-col gap-2">
@@ -805,7 +823,7 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
                 {selectedConcourses.length > 0 && (
                   <div
                     className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono font-bold bg-blue-500/15 border border-blue-500/40 text-blue-500"
-                    title={`Total visible departures across [${selectedConcourses.map((c) => `Concourse ${c}`).join(' + ')}]: ${filteredFlights.length} flights`}
+                    title={`Total visible departures across [${selectedConcourses.map((c) => concourseLabel(c)).join(' + ')}]: ${filteredFlights.length} flights`}
                   >
                     <span className="uppercase tracking-wider">Total Visible:</span>
                     <span className="px-1.5 py-0.2 rounded-full font-mono font-black text-[11px] bg-blue-600 text-[var(--theme-on-accent)] shadow-sm">
@@ -815,13 +833,13 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
                 )}
               </div>
 
-              {/* Fixed 2-Row Operational Grid (Desktop/Tablet/Mobile: 2 columns x 2 rows, Zero Horizontal Scroll) */}
+              {/* Fixed Operational Grid (Desktop/Tablet/Mobile: 2 columns, Zero Horizontal Scroll) */}
               <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-lg border shadow-sm bg-[var(--theme-toolbar)] border-[var(--theme-border)] w-full">
                 {/* Row 1 Col 1: ALL */}
                 <button
                   type="button"
                   onClick={handleSelectAllConcourses}
-                  className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center justify-between gap-1.5 select-none min-w-0 ${
+                  className={`flight-feed-interactive px-2.5 py-1.5 text-xs font-semibold rounded-md transition-all duration-200 ease-in-out hover:scale-105 cursor-pointer flex items-center justify-between gap-1.5 select-none min-w-0 ${
                     selectedConcourses.length === 0 && !showLoadedOnly
                       ? 'bg-blue-600 hover:bg-blue-500 text-[var(--theme-on-accent)] font-bold shadow-sm border border-blue-500'
                       : 'text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-hover)] border border-[var(--theme-border)] bg-[var(--theme-card)]'
@@ -853,7 +871,7 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
                   </span>
                 </button>
 
-                {/* Row 1 Col 2: CONCOURSE A | Row 2: CONCOURSE B, CONCOURSE C */}
+                {/* Row 1 Col 2: CONCOURSE A | Row 2: B, C | Row 3: D, F */}
                 {AOCC_DEPARTURE_CONCOURSE_GRID_ORDER.map((conc) => {
                   const isSelected = !showLoadedOnly && selectedConcourses.includes(conc);
                   const count = concourseCounts[conc] || 0;
@@ -862,12 +880,12 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
                       key={conc}
                       type="button"
                       onClick={() => toggleConcourse(conc)}
-                      className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center justify-between gap-1.5 select-none min-w-0 ${
+                      className={`flight-feed-interactive px-2.5 py-1.5 text-xs font-semibold rounded-md transition-all duration-200 ease-in-out hover:scale-105 cursor-pointer flex items-center justify-between gap-1.5 select-none min-w-0 ${
                         isSelected
                           ? 'bg-blue-600 hover:bg-blue-500 text-[var(--theme-on-accent)] font-bold shadow-sm border border-blue-500'
                           : 'text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-hover)] border border-[var(--theme-border)] bg-[var(--theme-card)]'
                       }`}
-                      title={`${isSelected ? 'Selected' : 'Toggle'}: Concourse ${conc} (${count} departing flights)`}
+                      title={`${isSelected ? 'Selected' : 'Toggle'}: ${concourseLabel(conc)}${concourseTerminalHelp(conc)} (${count} departing flights)`}
                     >
                       <span className="flex items-center gap-1.5 min-w-0">
                         {isSelected ? (
@@ -876,7 +894,7 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
                           <Square className="w-3.5 h-3.5 text-[var(--theme-text-secondary)] shrink-0 opacity-70" />
                         )}
                         <span className={`uppercase truncate ${isSelected ? 'text-[var(--theme-on-accent)] font-bold' : ''}`}>
-                          CONCOURSE {conc}
+                          {concourseLabel(conc).toUpperCase()}
                         </span>
                       </span>
                       <span
@@ -905,7 +923,7 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
               <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg border shadow-sm bg-[var(--theme-toolbar)] border-[var(--theme-border)]">
                 <button
                   onClick={handleSelectAllConcourses}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                  className={`flight-feed-interactive px-2.5 py-1 text-xs font-semibold rounded-md transition-all duration-200 ease-in-out hover:scale-105 cursor-pointer ${
                     !showLoadedOnly && selectedConcourses.length === 0
                       ? 'bg-blue-600 text-[var(--theme-on-accent)] font-bold shadow-sm'
                       : 'text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-hover)]'
@@ -923,15 +941,15 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
                         setShowLoadedOnly(false);
                         setSelectedConcourses([conc]);
                       }}
-                      className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center gap-1.5 ${
+                      className={`flight-feed-interactive px-2.5 py-1 text-xs font-semibold rounded-md transition-all duration-200 ease-in-out hover:scale-105 cursor-pointer flex items-center gap-1.5 ${
                         isActive
                           ? 'bg-blue-600 text-[var(--theme-on-accent)] font-bold shadow-sm'
                           : 'text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-hover)]'
                       }`}
-                      title={`Filter Departures by Gate Concourse ${conc}${loadedCount > 0 ? ` (${loadedCount} loaded into Auto Placard)` : ''}`}
+                      title={`Filter Departures by ${concourseLabel(conc)}${concourseTerminalHelp(conc)}${loadedCount > 0 ? ` (${loadedCount} loaded into Auto Placard)` : ''}`}
                     >
                       <span>
-                        Concourse {conc}
+                        {concourseLabel(conc)}
                         {loadedCount > 0 ? ` (${loadedCount})` : ''}
                       </span>
                     </button>
@@ -943,7 +961,7 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
                     setShowLoadedOnly(true);
                     setSelectedConcourses([]);
                   }}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center gap-1.5 ${
+                  className={`flight-feed-interactive px-2.5 py-1 text-xs font-semibold rounded-md transition-all duration-200 ease-in-out hover:scale-105 cursor-pointer flex items-center gap-1.5 ${
                     showLoadedOnly
                       ? 'bg-amber-500 text-[var(--theme-on-warning)] font-black shadow-sm ring-1 ring-amber-400'
                       : 'text-amber-500 hover:bg-amber-500/15 border border-amber-500/30'
@@ -1109,11 +1127,12 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
               Strictly Gate (never stand) · Buffer window: {store.operationalSettings.gateConflictWindowMinutes ?? 30}m
             </span>
           </div>
+          </>)}
         </div>
       </div>
 
       {/* DESKTOP / TABLET: High-Density Operations Table (Hidden on small mobile) */}
-      <div className="hidden sm:block overflow-x-auto flex-1 scrollbar-thin">
+      <div className={`hidden sm:block overflow-x-auto flex-1 scrollbar-thin ${isAoccOverview ? 'max-h-[62vh] overflow-y-auto' : ''}`}>
         <table
           data-design-id="departures-flight-table"
           data-design-name="Departures Feed"
@@ -1559,7 +1578,7 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
       </div>
 
       {/* MOBILE: Touch-Optimized Mobile Cards View (Visible on small screens) */}
-      <div className="block sm:hidden p-2.5 space-y-2.5 overflow-y-auto flex-1">
+      <div className={`block sm:hidden p-2.5 space-y-2.5 overflow-y-auto flex-1 ${isAoccOverview ? 'max-h-[55vh]' : ''}`}>
         {visibleFlights.map((flight, idx) => {
           const actual = getActualDepartureTime(flight);
           const sched = getScheduledDepartureTime(flight);

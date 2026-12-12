@@ -19,7 +19,7 @@ function assert(condition: boolean, message: string) {
 }
 
 // Generate realistic mock flight records across different apron areas
-function createMockFlight(id: string, stand: string, gate: string): DxbRawFlight {
+function createMockFlight(id: string, stand: string, gate: string, terminal?: string): DxbRawFlight {
   return {
     aodbUniqueField: `aodb_${id}`,
     flightNumber: id,
@@ -31,6 +31,7 @@ function createMockFlight(id: string, stand: string, gate: string): DxbRawFlight
     scheduledOnblockTime: '2026-11-13T12:00:00Z',
     estimatedOnBlockTime: '2026-11-13T12:00:00Z',
     flightStatus: 'Estimated',
+    ...(terminal !== undefined ? { aircraftTerminal: terminal } : {}),
   };
 }
 
@@ -59,6 +60,19 @@ const mockFlights: DxbRawFlight[] = [
   createMockFlight('EK303', 'E01', ''),
   createMockFlight('EK304', 'REMOTE', 'Remote'),
 
+  // Concourse D (Terminal 1 gates Dxx): 1 flight
+  createMockFlight('EK701', 'J02', 'D08'),
+
+  // Concourse F (Terminal 2 gates Fxx): 1 flight
+  createMockFlight('EK702', 'J03', 'F04'),
+
+  // Terminal-first: Terminal 1 flight with no D gate still shows at Concourse D
+  createMockFlight('EK703', '', '', '1'),
+  // Terminal-first: Terminal 2 flight wins over stand/gate letters
+  createMockFlight('EK704', 'D01', 'D08', '2'),
+  // Terminal-first: Terminal 1 flight wins over F stand
+  createMockFlight('EK705', 'F16', '', '1'),
+
   // Unmapped area: 2 flights
   createMockFlight('EK999', 'ZZ999', 'ZZ999'),
   createMockFlight('EK998', '', ''),
@@ -77,8 +91,10 @@ export function runMultiAreaFilterTests() {
     ALL_SELECTABLE_ARRIVAL_AREAS.includes('Juliet') &&
     ALL_SELECTABLE_ARRIVAL_AREAS.includes('Charlie') &&
     ALL_SELECTABLE_ARRIVAL_AREAS.includes('Remote') &&
+    ALL_SELECTABLE_ARRIVAL_AREAS.includes('Concourse D') &&
+    ALL_SELECTABLE_ARRIVAL_AREAS.includes('Concourse F') &&
     ALL_SELECTABLE_ARRIVAL_AREAS.includes('Unmapped'),
-    'ALL_SELECTABLE_ARRIVAL_AREAS includes all required apron areas: Alpha, Golf, H1, Juliet, Charlie, Remote, Unmapped'
+    'ALL_SELECTABLE_ARRIVAL_AREAS includes all required areas: Alpha, Golf, H1, Juliet, Charlie, Remote, Concourse D, Concourse F, Unmapped'
   );
 
   // Compute area counts
@@ -89,11 +105,13 @@ export function runMultiAreaFilterTests() {
     Juliet: 0,
     Charlie: 0,
     Remote: 0,
+    'Concourse D': 0,
+    'Concourse F': 0,
     Unmapped: 0,
   };
 
   mockFlights.forEach((f) => {
-    const mapping = resolveArrivalMapping(f.aircraftParkingPosition, f.gateNumber);
+    const mapping = resolveArrivalMapping(f.aircraftParkingPosition, f.gateNumber, f.aircraftTerminal);
     const area = (mapping.arrivalArea || 'Unmapped') as SelectableArrivalArea;
     if (areaCounts[area] !== undefined) {
       areaCounts[area]++;
@@ -109,13 +127,15 @@ export function runMultiAreaFilterTests() {
   assert(areaCounts.H1 === 1, 'H1 area count is 1');
   assert(areaCounts.Juliet === 1, 'Juliet area count is 1');
   assert(areaCounts.Remote === 4, 'Remote area count is 4');
+  assert(areaCounts['Concourse D'] === 3, 'Concourse D area count is 3 (gate fallback + T1 terminal flights)');
+  assert(areaCounts['Concourse F'] === 2, 'Concourse F area count is 2 (gate fallback + T2 terminal flight)');
   assert(areaCounts.Unmapped === 2, 'Unmapped area count is 2');
 
   // Filter helper matching ArrivalsPanel.tsx filteredFlights logic
   function filterByAreas(flights: DxbRawFlight[], selectedAreas: SelectableArrivalArea[]): DxbRawFlight[] {
     return flights.filter((f) => {
       if (selectedAreas.length > 0) {
-        const mapping = resolveArrivalMapping(f.aircraftParkingPosition, f.gateNumber);
+        const mapping = resolveArrivalMapping(f.aircraftParkingPosition, f.gateNumber, f.aircraftTerminal);
         const area = (mapping.arrivalArea || 'Unmapped') as SelectableArrivalArea;
         return selectedAreas.includes(area);
       }
@@ -130,7 +150,7 @@ export function runMultiAreaFilterTests() {
   // 2. Click Alpha -> Visible Flights: Alpha only
   const alphaOnly = filterByAreas(mockFlights, ['Alpha']);
   assert(alphaOnly.length === 3, `Selected [Alpha] -> 3 visible flights`);
-  assert(alphaOnly.every(f => resolveArrivalMapping(f.aircraftParkingPosition, f.gateNumber).arrivalArea === 'Alpha'), 'All visible flights belong to Alpha');
+  assert(alphaOnly.every(f => resolveArrivalMapping(f.aircraftParkingPosition, f.gateNumber, f.aircraftTerminal).arrivalArea === 'Alpha'), 'All visible flights belong to Alpha');
 
   // 3. Click Charlie -> Selected: Alpha + Charlie -> Visible: Alpha + Charlie
   const alphaPlusCharlie = filterByAreas(mockFlights, ['Alpha', 'Charlie']);
@@ -153,7 +173,7 @@ export function runMultiAreaFilterTests() {
   assert(remotePlusUnmapped.length === 6, `Selected [Remote + Unmapped] -> 6 visible flights (4 Remote + 2 Unmapped)`);
   assert(
     remotePlusUnmapped.every((f) => {
-      const area = resolveArrivalMapping(f.aircraftParkingPosition, f.gateNumber).arrivalArea || 'Unmapped';
+      const area = resolveArrivalMapping(f.aircraftParkingPosition, f.gateNumber, f.aircraftTerminal).arrivalArea || 'Unmapped';
       return area === 'Remote' || area === 'Unmapped';
     }),
     'Only Remote and Unmapped flights are visible'

@@ -235,7 +235,7 @@ export const FlightDetailsModal: React.FC<FlightDetailsModalProps> = ({
   const conflict = getFlightGateConflict(f, resolvedAllFlights);
 
   // Mappings
-  const arrivalMapping = resolveArrivalMapping(f.aircraftParkingPosition, f.gateNumber);
+  const arrivalMapping = resolveArrivalMapping(f.aircraftParkingPosition, f.gateNumber, f.aircraftTerminal);
   const departureMapping = resolveDepartureMapping(f.gateNumber, f.aircraftParkingPosition);
 
   const rawStand = f.aircraftParkingPosition || (isArrival ? arrivalMapping.stand : departureMapping.stand);

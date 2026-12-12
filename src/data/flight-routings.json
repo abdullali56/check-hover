@@ -1,9 +1,9 @@
 {
-  "routingDataVersion": "data-v1795711215739",
+  "routingDataVersion": "data-v1795711215742",
   "routingSchemaVersion": "schema-v3",
   "buildId": "DXB-OPS-20261207-PROD",
   "serviceWorkerVersion": "dxb-ops-v20261207-v6",
-  "updatedAt": "2026-12-07T04:00:00.000Z",
+  "updatedAt": "2026-12-11T16:06:58.719Z",
   "routings": [
     {
       "id": "rout-EK0109-1796354940982",
@@ -438,102 +438,6 @@
           "changedAt": "2026-11-24T15:00:00.000Z",
           "changedBy": "System AOCC",
           "reason": "Initial authoritative multi-sector setup",
-          "source": "Manual Control Settings Routing"
-        }
-      ]
-    },
-    {
-      "id": "rout-EK0600",
-      "airlineCode": "EK",
-      "flightNumber": "600",
-      "canonicalFlightKey": "EK0600",
-      "routingType": "Single Destination",
-      "destinationSectors": [
-        "KHI"
-      ],
-      "canonicalRouting": "KHI",
-      "active": true,
-      "source": "Manual Control Settings Routing",
-      "notes": "Karachi operational routing",
-      "createdAt": "2026-11-24T15:00:00.000Z",
-      "createdBy": "System AOCC",
-      "updatedAt": "2026-11-24T15:00:00.000Z",
-      "updatedBy": "System AOCC",
-      "version": 1,
-      "versionHistory": [
-        {
-          "version": 1,
-          "destinationSectors": [
-            "KHI"
-          ],
-          "canonicalRouting": "KHI",
-          "changedAt": "2026-11-24T15:00:00.000Z",
-          "changedBy": "System AOCC",
-          "reason": "Initial authoritative setup",
-          "source": "Manual Control Settings Routing"
-        }
-      ]
-    },
-    {
-      "id": "rout-EK0585",
-      "airlineCode": "EK",
-      "flightNumber": "585",
-      "canonicalFlightKey": "EK0585",
-      "routingType": "Single Destination",
-      "destinationSectors": [
-        "DAC"
-      ],
-      "canonicalRouting": "DAC",
-      "active": true,
-      "source": "Manual Control Settings Routing",
-      "notes": "Dhaka operational routing",
-      "createdAt": "2026-11-24T15:00:00.000Z",
-      "createdBy": "System AOCC",
-      "updatedAt": "2026-11-24T15:00:00.000Z",
-      "updatedBy": "System AOCC",
-      "version": 1,
-      "versionHistory": [
-        {
-          "version": 1,
-          "destinationSectors": [
-            "DAC"
-          ],
-          "canonicalRouting": "DAC",
-          "changedAt": "2026-11-24T15:00:00.000Z",
-          "changedBy": "System AOCC",
-          "reason": "Initial authoritative setup",
-          "source": "Manual Control Settings Routing"
-        }
-      ]
-    },
-    {
-      "id": "rout-FZ0501",
-      "airlineCode": "FZ",
-      "flightNumber": "501",
-      "canonicalFlightKey": "FZ0501",
-      "routingType": "Single Destination",
-      "destinationSectors": [
-        "KHI"
-      ],
-      "canonicalRouting": "KHI",
-      "active": true,
-      "source": "Manual Control Settings Routing",
-      "notes": "flydubai Karachi routing",
-      "createdAt": "2026-11-24T15:00:00.000Z",
-      "createdBy": "System AOCC",
-      "updatedAt": "2026-11-24T15:00:00.000Z",
-      "updatedBy": "System AOCC",
-      "version": 1,
-      "versionHistory": [
-        {
-          "version": 1,
-          "destinationSectors": [
-            "KHI"
-          ],
-          "canonicalRouting": "KHI",
-          "changedAt": "2026-11-24T15:00:00.000Z",
-          "changedBy": "System AOCC",
-          "reason": "Initial authoritative setup",
           "source": "Manual Control Settings Routing"
         }
       ]

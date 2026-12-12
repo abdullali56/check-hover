@@ -104,11 +104,13 @@ export function cleanGateOrStand(str?: string): string {
 
 /**
  * Format flight number for display, stripping any trailing operational "Z" suffix
- * e.g. "EK 807 Z" -> "EK 807", "EK 807Z" -> "EK 807", "EK807 Z" -> "EK807"
+ * and any trailing standalone operational "A" suffix from the feed
+ * e.g. "EK 807 Z" -> "EK 807", "EK 807Z" -> "EK 807", "EK807 Z" -> "EK807",
+ * "FZ 718  A" -> "FZ 718", "FZ718 A" -> "FZ718"
  */
 export function formatFlightNumber(flightNumber?: string): string {
   if (!flightNumber) return '—';
-  const clean = String(flightNumber).replace(/\s*Z$/i, '').trim();
+  const clean = String(flightNumber).replace(/\s*Z$/i, '').replace(/\s+A\s*$/i, '').trim();
   return clean || '—';
 }
 
@@ -166,7 +168,7 @@ export function getFlightResolvedGateOrStandKey(flight: DxbRawFlight): { gateKey
   const rawGate = flight.gateNumber?.trim().toUpperCase();
 
   const mapping = isArrival
-    ? resolveArrivalMapping(rawStand, rawGate)
+    ? resolveArrivalMapping(rawStand, rawGate, flight.aircraftTerminal)
     : resolveDepartureMapping(rawGate, rawStand);
 
   const standKey = rawStand || mapping.mappedStand || mapping.stand;
@@ -231,7 +233,7 @@ export function buildGateConflictMap(
     let gateVal = cleanGateOrStand(f.gateNumber);
     if (!gateVal) {
       const mapping = isArrival
-        ? resolveArrivalMapping(f.aircraftParkingPosition, f.gateNumber)
+        ? resolveArrivalMapping(f.aircraftParkingPosition, f.gateNumber, f.aircraftTerminal)
         : resolveDepartureMapping(f.gateNumber, f.aircraftParkingPosition);
       if (mapping.mappedGate && !mapping.mappedGate.toUpperCase().startsWith('REMOTE')) {
         gateVal = cleanGateOrStand(mapping.mappedGate);
@@ -771,7 +773,7 @@ export function resolveFlightAirportAndTerminal(f: DxbRawFlight): FlightAirportT
   // Stand/Gate Store Mapping Fallback
   const isArrival = f.arrivalDepartureFlag === 'A' || f.aviation === 'arrival';
   const mapping = isArrival
-    ? resolveArrivalMapping(f.aircraftParkingPosition, f.gateNumber)
+    ? resolveArrivalMapping(f.aircraftParkingPosition, f.gateNumber, f.aircraftTerminal)
     : resolveDepartureMapping(f.gateNumber, f.aircraftParkingPosition);
 
   if (mapping.departureConcourse) {
@@ -2077,7 +2079,7 @@ export function searchFlights(flights: DxbRawFlight[], query: string, nowMs = Da
 
     // 7. Mapped Locations (Arrival Area, Concourse, Mapped Gate / Stand)
     const mapping = isArrival
-      ? resolveArrivalMapping(f.aircraftParkingPosition, f.gateNumber)
+      ? resolveArrivalMapping(f.aircraftParkingPosition, f.gateNumber, f.aircraftTerminal)
       : resolveDepartureMapping(f.gateNumber, f.aircraftParkingPosition);
 
     const mappedGate = (mapping.mappedGate || '').toLowerCase();
@@ -2127,7 +2129,7 @@ export function extractGateRecords(flights: DxbRawFlight[]): GateRecord[] {
     if (!gateVal && !standVal) continue;
 
     const mapping = isArrival
-      ? resolveArrivalMapping(standVal, gateVal)
+      ? resolveArrivalMapping(standVal, gateVal, f.aircraftTerminal)
       : resolveDepartureMapping(gateVal, standVal);
 
     const resolvedStand = mapping.stand || standVal;
@@ -2213,7 +2215,7 @@ export function deriveConnectionAlerts(
     const rawGate = cleanGateOrStand(f.gateNumber);
 
     const mapping = isArrival
-      ? resolveArrivalMapping(rawStand, rawGate)
+      ? resolveArrivalMapping(rawStand, rawGate, f.aircraftTerminal)
       : resolveDepartureMapping(rawGate, rawStand);
 
     const resolvedGate = rawGate || mapping.mappedGate || mapping.gate;

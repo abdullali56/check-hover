@@ -32,6 +32,7 @@ interface FeedBroadcastBannerProps {
   }) => void;
   onOpenSettings?: () => void;
   onDismiss?: () => void;
+  compact?: boolean;
 }
 
 const PRESET_BROADCASTS = [
@@ -83,6 +84,7 @@ export const FeedBroadcastBanner: React.FC<FeedBroadcastBannerProps> = ({
   onTransmitBroadcast,
   onOpenSettings,
   onDismiss,
+  compact = false,
 }) => {
   useDXBTheme();
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -203,8 +205,9 @@ export const FeedBroadcastBanner: React.FC<FeedBroadcastBannerProps> = ({
         data-design-name="Broadcast Banner"
         data-design-type="Panel"
         data-design-path="DXB OPS → Broadcasting → Broadcast Banner"
-        className={`flight-card-container w-full p-2.5 sm:p-3 rounded-2xl border shadow-lg hover:shadow-xl flex flex-col gap-2.5 font-mono text-xs transition-all duration-200 ease-in-out overflow-hidden ${currentStyle.bg}`}
+        className={`flight-card-container w-full ${compact ? 'p-2' : 'p-2.5 sm:p-3'} rounded-2xl border ${compact ? 'shadow-sm' : 'shadow-lg'} flex ${compact ? 'flex-row items-center gap-2' : 'flex-col gap-2.5'} font-mono text-xs transition-all duration-200 ease-in-out overflow-hidden ${currentStyle.bg}`}
       >
+        {!compact && (<>
         {/* Top Toolbar: Stacked 2 by 2 on top of each other, aligned next to each other */}
         <div className="flex flex-col gap-2">
           {/* Row 1 (2 by 2 aligned next to each other): Icon + Badge + 60s AODB Stream Telemetry */}
@@ -255,6 +258,7 @@ export const FeedBroadcastBanner: React.FC<FeedBroadcastBannerProps> = ({
                 onClick={onOpenSettings}
                 className="flight-feed-interactive p-1.5 rounded-lg text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-hover)] hover:scale-105 transition-all duration-200 ease-in-out cursor-pointer"
                 title="Configure Operational Banner in Settings"
+                aria-label="Configure Operational Banner in Settings"
               >
                 <Settings className="w-4 h-4" />
               </button>
@@ -265,6 +269,7 @@ export const FeedBroadcastBanner: React.FC<FeedBroadcastBannerProps> = ({
                 onClick={onDismiss}
                 className="flight-feed-interactive p-1.5 rounded-lg text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-hover)] hover:scale-105 transition-all duration-200 ease-in-out cursor-pointer"
                 title="Dismiss Announcement"
+                aria-label="Dismiss Announcement"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -274,10 +279,12 @@ export const FeedBroadcastBanner: React.FC<FeedBroadcastBannerProps> = ({
 
         {/* Subtle Horizontal Divider */}
         <div className="w-full border-b border-[var(--theme-border)]" />
+        </>)}
+        {compact && <span className="shrink-0 flex items-center" aria-hidden="true">{currentStyle.icon}</span>}
 
         {/* Bottom Bar: Operational Advisory Red Capsule Message */}
         <div
-          className="w-full max-w-full overflow-hidden py-0.5 relative min-w-0"
+          className="flex-1 w-full max-w-full overflow-hidden py-0.5 relative min-w-0"
           style={{ contain: 'paint' }}
         >
           {marquee ? (

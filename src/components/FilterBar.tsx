@@ -37,6 +37,7 @@ interface FilterBarProps {
     alerts: number;
   };
   totalUnfilteredCount?: number;
+  compact?: boolean;
 }
 
 export const FilterBar: React.FC<FilterBarProps> = ({
@@ -55,9 +56,11 @@ export const FilterBar: React.FC<FilterBarProps> = ({
   onSearchChange,
   counts,
   totalUnfilteredCount = counts.total,
+  compact = false,
 }) => {
   // Track open dropdown popup: 'shift' | 'airline' | 'terminal' | null
   const [openDropdown, setOpenDropdown] = useState<'shift' | 'airline' | 'terminal' | null>(null);
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   const [localQuery, setLocalQuery] = useState<string>(searchQuery);
@@ -159,6 +162,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--theme-accent)] pointer-events-none" />
             <input
               type="text"
+              aria-label="Search flights"
               value={localQuery}
               onChange={(e) => handleInputChange(e.target.value)}
               placeholder="Search flight, origin, gate..."
@@ -169,6 +173,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
                 onClick={handleClear}
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] p-0.5 rounded transition-colors"
                 title="Clear search"
+                aria-label="Clear search"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -193,12 +198,18 @@ export const FilterBar: React.FC<FilterBarProps> = ({
 
         {/* Filters Section (Under Search on Mobile / Left on Desktop) */}
         <div className="order-1 lg:order-1 grid grid-cols-2 lg:flex lg:flex-wrap items-center gap-1.5 lg:gap-2 min-w-0 w-full">
+          {compact && (
+            <button type="button" onClick={()=>setShowMoreFilters((v)=>!v)} aria-expanded={showMoreFilters} aria-label="More filters (shift, hide completed, reset)" className="col-span-2 lg:col-span-1 min-h-[40px] flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold bg-[var(--theme-card-secondary)] border-[var(--theme-border)] text-[var(--theme-text)] hover:bg-[var(--theme-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 cursor-pointer">
+              <Filter className="w-3.5 h-3.5 text-amber-500 shrink-0" /> More filters <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showMoreFilters ? 'rotate-180' : ''}`} />
+            </button>
+          )}
+          {(!compact || showMoreFilters) && (<>
           {/* 1. SHIFT FILTER PILL */}
           <div className="relative min-w-0">
             <button
               type="button"
               onClick={() => setOpenDropdown(openDropdown === 'shift' ? null : 'shift')}
-              className={`w-full lg:w-auto flex items-center justify-between lg:justify-start gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer select-none min-w-0 ${
+              className={`w-full lg:w-auto flex items-center justify-between lg:justify-start gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer select-none min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
                 openDropdown === 'shift'
                   ? 'bg-amber-500 text-[var(--theme-on-warning)] border-amber-400 font-bold shadow-md ring-2 ring-amber-500/30'
                   : shiftFilter !== 'ALL'
@@ -312,12 +323,13 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             )}
           </div>
 
+          </>)}
           {/* 2. AIRLINE FILTER PILL */}
           <div className="relative min-w-0">
             <button
               type="button"
               onClick={() => setOpenDropdown(openDropdown === 'airline' ? null : 'airline')}
-              className={`w-full lg:w-auto flex items-center justify-between lg:justify-start gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer select-none min-w-0 ${
+              className={`w-full lg:w-auto flex items-center justify-between lg:justify-start gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer select-none min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
                 openDropdown === 'airline'
                   ? 'bg-amber-500 text-[var(--theme-on-warning)] border-amber-400 font-bold shadow-md ring-2 ring-amber-500/30'
                   : airlineFilter !== 'ALL'
@@ -418,7 +430,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             <button
               type="button"
               onClick={() => setOpenDropdown(openDropdown === 'terminal' ? null : 'terminal')}
-              className={`w-full lg:w-auto flex items-center justify-between lg:justify-start gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer select-none min-w-0 ${
+              className={`w-full lg:w-auto flex items-center justify-between lg:justify-start gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer select-none min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
                 openDropdown === 'terminal'
                   ? 'bg-amber-500 text-[var(--theme-on-warning)] border-amber-400 font-bold shadow-md ring-2 ring-amber-500/30'
                   : terminalFilter !== 'ALL'
@@ -533,13 +545,14 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             )}
           </div>
 
+          {(!compact || showMoreFilters) && (<>
           {/* 4. HIDE COMPLETED TOGGLE PILL */}
           <button
             type="button"
             role="checkbox"
             aria-checked={hideCompleted}
             onClick={() => onHideCompletedChange(!hideCompleted)}
-            className={`w-full lg:w-auto flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer select-none min-w-0 truncate ${
+            className={`w-full lg:w-auto flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer select-none min-w-0 truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
               hideCompleted
                 ? 'bg-amber-500/15 border-amber-500/50 text-amber-500 shadow-sm font-bold'
                 : 'bg-[var(--theme-card-secondary)] border-[var(--theme-border)] text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-hover)]'
@@ -570,6 +583,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
               <span>Reset Filters</span>
             </button>
           )}
+          </>)}
         </div>
       </div>
     </div>

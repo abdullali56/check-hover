@@ -627,7 +627,7 @@ export function resolveInboundTimingPresentation(
   const areaDisplay =
     resolvedMapping.area && resolvedMapping.area !== 'Unmapped' && resolvedMapping.area !== 'Unassigned'
       ? resolvedMapping.area
-      : resolveArrivalMapping(standRaw, gateRaw).arrivalArea || 'Unassigned';
+      : resolveArrivalMapping(standRaw, gateRaw, live.aircraftTerminal).arrivalArea || 'Unassigned';
 
   const etaDisplay = live.estimatedOnBlockTime
     ? formatDxbTime(live.estimatedOnBlockTime)

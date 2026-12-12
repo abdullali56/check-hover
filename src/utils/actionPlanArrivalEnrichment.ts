@@ -19,6 +19,8 @@ export type ActionPlanArrivalAreaLabel =
   | 'Juliet'
   | 'Charlie'
   | 'Remote'
+  | 'Concourse D'
+  | 'Concourse F'
   | 'Unmapped';
 
 export type ActionPlanArrivalAreaKey =
@@ -28,6 +30,8 @@ export type ActionPlanArrivalAreaKey =
   | 'JULIET'
   | 'CHARLIE'
   | 'REMOTE'
+  | 'CONCOURSE_D'
+  | 'CONCOURSE_F'
   | 'UNMAPPED';
 
 export interface StrictCanonicalFlightKey {
@@ -177,6 +181,9 @@ export function toArrivalAreaLabel(raw?: string | null): ActionPlanArrivalAreaLa
   if (clean === 'JULIET') return 'Juliet';
   if (clean === 'CHARLIE') return 'Charlie';
   if (clean === 'REMOTE') return 'Remote';
+  if (clean === 'CONCOURSE D' || clean === 'D') return 'Concourse D';
+  if (clean === 'CONCOURSE F' || clean === 'F') return 'Concourse F';
+  if (clean === 'TERMINAL 2') return 'Concourse F';
   return 'Unmapped';
 }
 
@@ -187,6 +194,8 @@ export function toArrivalAreaFilterKey(label: ActionPlanArrivalAreaLabel): Actio
   if (label === 'Juliet') return 'JULIET';
   if (label === 'Charlie') return 'CHARLIE';
   if (label === 'Remote') return 'REMOTE';
+  if (label === 'Concourse D') return 'CONCOURSE_D';
+  if (label === 'Concourse F') return 'CONCOURSE_F';
   return 'UNMAPPED';
 }
 
@@ -245,7 +254,8 @@ export function parseActionPlanBayGateSafely(
  */
 export function resolveUnifiedArrivalClassification(
   standRaw?: string | null,
-  gateRaw?: string | null
+  gateRaw?: string | null,
+  terminalRaw?: string | null
 ): {
   resolvedArrivalArea: ActionPlanArrivalAreaLabel;
   areaKey: ActionPlanArrivalAreaKey;
@@ -256,6 +266,19 @@ export function resolveUnifiedArrivalClassification(
 } {
   const cleanStand = stripBayStandGatePrefix(standRaw);
   const cleanGate = stripBayStandGatePrefix(gateRaw);
+
+  // Terminal 1 = Concourse D. Terminal 2 = Concourse F. Holds even with no gate or stand.
+  const terminalLabel = toArrivalAreaLabel(terminalRaw === '1' ? 'Concourse D' : terminalRaw === '2' ? 'Concourse F' : '');
+  if (terminalLabel === 'Concourse D' || terminalLabel === 'Concourse F') {
+    return {
+      resolvedArrivalArea: terminalLabel,
+      areaKey: toArrivalAreaFilterKey(terminalLabel),
+      stand: cleanStand || null,
+      gate: cleanGate || null,
+      hasMapping: true,
+      isRemote: false,
+    };
+  }
 
   if (!cleanStand && !cleanGate) {
     return {
@@ -268,7 +291,7 @@ export function resolveUnifiedArrivalClassification(
     };
   }
 
-  const mapping = resolveArrivalMapping(cleanStand || undefined, cleanGate || undefined);
+  const mapping = resolveArrivalMapping(cleanStand || undefined, cleanGate || undefined, terminalRaw);
   if (!mapping.hasMapping || !mapping.arrivalArea) {
     return {
       resolvedArrivalArea: 'Unmapped',
@@ -631,9 +654,9 @@ export function enrichActionPlanRecords(
       const liveGateRaw = stripBayStandGatePrefix(matchedFlight.gateNumber);
       const liveHasStandOrGate = Boolean(liveStandRaw || liveGateRaw);
 
-      // Live arrival gate/stand ALWAYS wins over stale Action Plan gate/stand
-      const areaResolution = liveHasStandOrGate
-        ? resolveUnifiedArrivalClassification(liveStandRaw, liveGateRaw)
+      // Terminal wins, then live gate/stand over stale Action Plan gate/stand
+      const areaResolution = liveHasStandOrGate || matchedFlight.aircraftTerminal
+        ? resolveUnifiedArrivalClassification(liveStandRaw, liveGateRaw, matchedFlight.aircraftTerminal)
         : resolveUnifiedArrivalClassification(parsedPlanBayGate.stand, parsedPlanBayGate.gate);
 
       const effectiveStand = areaResolution.stand;
@@ -890,6 +913,8 @@ export function filterAndCountEnrichedActionPlans(
     JULIET: 0,
     H1: 0,
     REMOTE: 0,
+    CONCOURSE_D: 0,
+    CONCOURSE_F: 0,
     UNMAPPED: 0,
   };
   let areaScopedCount = 0;

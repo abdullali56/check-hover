@@ -46,7 +46,7 @@ export type DayFilter = 'TODAY' | 'TOMORROW' | 'ALL';
 export type ShiftType = 'CURRENT' | 'MORNING' | 'NIGHT' | 'ALL' | string | string[];
 export type ViewTab = 'all' | 'arrivals' | 'departures' | 'gates' | 'alerts' | 'followup' | 'action_plan' | 'chat' | 'settings';
 
-export type ArrivalArea = 'Alpha' | 'Golf' | 'H1' | 'Juliet' | 'Charlie' | 'Remote';
+export type ArrivalArea = 'Alpha' | 'Golf' | 'H1' | 'Juliet' | 'Charlie' | 'Remote' | 'Concourse D' | 'Concourse F';
 export type DepartureConcourse = 'A' | 'B' | 'C' | 'D' | 'Terminal 2';
 
 export interface GateRecord {

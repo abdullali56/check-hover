@@ -23,9 +23,10 @@ console.log('\n======================================================');
 console.log('DXB OPS — AOCC OVERVIEW FILTER LAYOUT & LOGIC TESTS');
 console.log('======================================================\n');
 
-// 1. Validate AOCC Overview Arrival Area Grid Order (4 cols x 2 rows)
+// 1. Validate AOCC Overview Arrival Area Grid Order (4 cols x 3 rows, ALL + 9 buttons)
 // Row 1: ALL, ALPHA, GOLF, REMOTE
-// Row 2: H1, JULIET, CHARLIE, UNMAPPED
+// Row 2: H1, JULIET, CHARLIE, CONCOURSE D
+// Row 3: CONCOURSE F, UNMAPPED
 const expectedArrivalGridOrder: SelectableArrivalArea[] = [
   'Alpha',
   'Golf',
@@ -33,23 +34,26 @@ const expectedArrivalGridOrder: SelectableArrivalArea[] = [
   'H1',
   'Juliet',
   'Charlie',
+  'Concourse D',
+  'Concourse F',
   'Unmapped',
 ];
 assert(
-  AOCC_ARRIVAL_AREA_GRID_ORDER.length === 7 &&
+  AOCC_ARRIVAL_AREA_GRID_ORDER.length === 9 &&
     AOCC_ARRIVAL_AREA_GRID_ORDER.every((area, idx) => area === expectedArrivalGridOrder[idx]),
-  `Arrivals AOCC grid order matches Row 1 (ALL, Alpha, Golf, Remote) + Row 2 (H1, Juliet, Charlie, Unmapped): [${AOCC_ARRIVAL_AREA_GRID_ORDER.join(', ')}]`
+  `Arrivals AOCC grid order matches Row 1 (ALL, Alpha, Golf, Remote) + Row 2 (H1, Juliet, Charlie, Concourse D) + Row 3 (Concourse F, Unmapped): [${AOCC_ARRIVAL_AREA_GRID_ORDER.join(', ')}]`
 );
 
-// 2. Validate AOCC Overview Departure Concourse Grid Order (2 cols x 2 rows)
+// 2. Validate AOCC Overview Departure Concourse Grid Order (2 cols)
 // Row 1: ALL, CONCOURSE A
 // Row 2: CONCOURSE B, CONCOURSE C
+// Row 3: CONCOURSE D, CONCOURSE F (internal value 'Terminal 2')
 // Must NOT include Remote or Unmapped
-const expectedConcourseOrder: DepartureConcourse[] = ['A', 'B', 'C'];
+const expectedConcourseOrder: DepartureConcourse[] = ['A', 'B', 'C', 'D', 'Terminal 2'];
 assert(
-  AOCC_DEPARTURE_CONCOURSE_GRID_ORDER.length === 3 &&
+  AOCC_DEPARTURE_CONCOURSE_GRID_ORDER.length === 5 &&
     AOCC_DEPARTURE_CONCOURSE_GRID_ORDER.every((c, idx) => c === expectedConcourseOrder[idx]),
-  `Departures AOCC grid order matches Row 1 (ALL, Concourse A) + Row 2 (Concourse B, Concourse C): [${AOCC_DEPARTURE_CONCOURSE_GRID_ORDER.join(', ')}]`
+  `Departures AOCC grid order matches Row 1 (ALL, Concourse A) + Row 2 (Concourse B, Concourse C) + Row 3 (Concourse D, Concourse F): [${AOCC_DEPARTURE_CONCOURSE_GRID_ORDER.join(', ')}]`
 );
 assert(
   !AOCC_DEPARTURE_CONCOURSE_GRID_ORDER.includes('Remote' as DepartureConcourse) &&
@@ -58,7 +62,7 @@ assert(
 );
 
 // 3. Validate Arrivals Multi-Select & Live Counts
-function createArrivalFlight(id: string, stand: string, gate: string): DxbRawFlight {
+function createArrivalFlight(id: string, stand: string, gate: string, terminal?: string): DxbRawFlight {
   return {
     aodbUniqueField: `arr_${id}`,
     flightNumber: id,
@@ -70,6 +74,7 @@ function createArrivalFlight(id: string, stand: string, gate: string): DxbRawFli
     scheduledOnblockTime: '2026-11-14T12:00:00Z',
     estimatedOnBlockTime: '2026-11-14T12:00:00Z',
     flightStatus: 'Estimated',
+    ...(terminal !== undefined ? { aircraftTerminal: terminal } : {}),
   };
 }
 
@@ -81,12 +86,16 @@ const mockArrivals: DxbRawFlight[] = [
   createArrivalFlight('EK005', 'B23', 'B24'), // Juliet
   createArrivalFlight('EK006', 'F02', 'C01'), // Charlie
   createArrivalFlight('EK007', 'ZZZ99', 'Z99'), // Unmapped
+  createArrivalFlight('EK008', 'J02', 'D08'), // Concourse D (Terminal 1)
+  createArrivalFlight('EK009', 'J03', 'F04'), // Concourse F (Terminal 2) by gate fallback
+  createArrivalFlight('EK010', '', '', '1'), // Concourse D by Terminal 1, no gate yet
+  createArrivalFlight('EK011', 'D01', 'D08', '2'), // Concourse F by Terminal 2 wins over D gate
 ];
 
 function filterArrivals(flights: DxbRawFlight[], selectedAreas: SelectableArrivalArea[]): DxbRawFlight[] {
   return flights.filter((f) => {
     if (selectedAreas.length === 0) return true;
-    const mapping = resolveArrivalMapping(f.aircraftParkingPosition, f.gateNumber);
+    const mapping = resolveArrivalMapping(f.aircraftParkingPosition, f.gateNumber, f.aircraftTerminal);
     const resolvedArea: SelectableArrivalArea =
       !mapping.arrivalArea || (mapping.arrivalArea as string) === 'Unmapped'
         ? 'Unmapped'
@@ -96,8 +105,8 @@ function filterArrivals(flights: DxbRawFlight[], selectedAreas: SelectableArriva
 }
 
 assert(
-  filterArrivals(mockArrivals, []).length === 7,
-  'Arrivals ALL (empty selectedAreas) returns all 7 flights'
+  filterArrivals(mockArrivals, []).length === 11,
+  'Arrivals ALL (empty selectedAreas) returns all 11 flights'
 );
 assert(
   filterArrivals(mockArrivals, ['Alpha', 'Remote', 'Unmapped']).length === 3,
@@ -106,6 +115,14 @@ assert(
 assert(
   filterArrivals(mockArrivals, ['Golf', 'H1', 'Juliet']).length === 3,
   'Arrivals multi-select [Golf + H1 + Juliet] matches exact 3 flights'
+);
+assert(
+  filterArrivals(mockArrivals, ['Concourse D']).length === 2,
+  'Arrivals single-select [Concourse D] returns exact 2 flights (gate fallback + Terminal 1)'
+);
+assert(
+  filterArrivals(mockArrivals, ['Concourse F']).length === 2,
+  'Arrivals single-select [Concourse F] returns exact 2 flights (gate fallback + Terminal 2)'
 );
 
 // 4. Validate Departures Concourse Multi-Select & Live Counts
@@ -131,9 +148,11 @@ const mockDepartures: DxbRawFlight[] = [
   createDepartureFlight('EK301', 'C15'),
   createDepartureFlight('EK302', 'C18'),
   createDepartureFlight('EK303', 'C22'),
+  createDepartureFlight('EK401', 'D08'),
+  createDepartureFlight('FZ501', 'F04'),
 ];
 
-const concCounts: Record<string, number> = { A: 0, B: 0, C: 0 };
+const concCounts: Record<string, number> = { A: 0, B: 0, C: 0, D: 0, 'Terminal 2': 0 };
 mockDepartures.forEach((f) => {
   const m = resolveDepartureMapping(f.gateNumber, f.aircraftParkingPosition);
   if (m.departureConcourse && concCounts[m.departureConcourse] !== undefined) {
@@ -142,8 +161,8 @@ mockDepartures.forEach((f) => {
 });
 
 assert(
-  concCounts.A === 2 && concCounts.B === 1 && concCounts.C === 3,
-  `Departures concourse live counts accurate: A=${concCounts.A}, B=${concCounts.B}, C=${concCounts.C}, ALL=${mockDepartures.length}`
+  concCounts.A === 2 && concCounts.B === 1 && concCounts.C === 3 && concCounts.D === 1 && concCounts['Terminal 2'] === 1,
+  `Departures concourse live counts accurate: A=${concCounts.A}, B=${concCounts.B}, C=${concCounts.C}, D=${concCounts.D}, F(Terminal 2)=${concCounts['Terminal 2']}, ALL=${mockDepartures.length}`
 );
 
 function filterDepartures(flights: DxbRawFlight[], selectedConcourses: DepartureConcourse[]): DxbRawFlight[] {
@@ -155,8 +174,8 @@ function filterDepartures(flights: DxbRawFlight[], selectedConcourses: Departure
 }
 
 assert(
-  filterDepartures(mockDepartures, []).length === 6,
-  'Departures ALL (empty selectedConcourses) returns all 6 flights'
+  filterDepartures(mockDepartures, []).length === 8,
+  'Departures ALL (empty selectedConcourses) returns all 8 flights'
 );
 assert(
   filterDepartures(mockDepartures, ['A', 'C']).length === 5,
@@ -165,6 +184,14 @@ assert(
 assert(
   filterDepartures(mockDepartures, ['B']).length === 1,
   'Departures single-select [Concourse B] returns exact 1 flight'
+);
+assert(
+  filterDepartures(mockDepartures, ['D']).length === 1,
+  'Departures single-select [Concourse D] returns exact 1 flight'
+);
+assert(
+  filterDepartures(mockDepartures, ['Terminal 2']).length === 1,
+  'Departures single-select [Concourse F] returns exact 1 flight'
 );
 
 // 5. Static Scope & Layout Audit on Source Files

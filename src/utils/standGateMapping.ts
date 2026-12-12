@@ -156,16 +156,54 @@ function getMemoizedMappingStructures() {
 }
 
 /**
+ * Arrival Area for Terminal 1 / Terminal 2 by gate letter (used when terminal is empty).
+ * Gate D = Concourse D (Terminal 1). Gate F = Concourse F (Terminal 2).
+ */
+function arrivalAreaFromGateLetter(gateRaw?: string): ArrivalArea | undefined {
+  const normGate = gateRaw ? normalizeIdentifier(gateRaw) : '';
+  if (!normGate) return undefined;
+  if (normGate.startsWith('D')) return 'Concourse D';
+  if (normGate.startsWith('F')) return 'Concourse F';
+  return undefined;
+}
+
+/**
+ * Arrival Area by terminal.
+ * Terminal 1 = Concourse D. Terminal 2 = Concourse F.
+ */
+export function arrivalAreaFromTerminal(terminalRaw?: string | null): ArrivalArea | undefined {
+  const clean = String(terminalRaw || '').trim().toUpperCase().replace(/^(?:TERMINAL|T-?)\s*/i, '').trim();
+  if (clean === '1') return 'Concourse D';
+  if (clean === '2') return 'Concourse F';
+  return undefined;
+}
+
+/**
  * Resolve Arrival Stand, Gate, and Arrival Area dynamically from StandGateStore.
  * Fully bidirectional: checks both Stand and Gate lists for either input.
  * Strictly preserves the real-time stand number and MARS sub-letter suffixes ('L', 'R', 'C').
  */
 export function resolveArrivalMapping(
   standRaw?: string,
-  gateRaw?: string
+  gateRaw?: string,
+  terminalRaw?: string | null
 ): StandGateMappingResult {
   const normStand = standRaw ? normalizeIdentifier(standRaw) : '';
   const normGate = gateRaw ? normalizeIdentifier(gateRaw) : '';
+
+  // Terminal wins first. Terminal 1 = Concourse D. Terminal 2 = Concourse F.
+  // This also holds before any gate or stand is assigned, and for remote stands.
+  const terminalArea = arrivalAreaFromTerminal(terminalRaw);
+  if (terminalArea) {
+    return {
+      stand: normStand || undefined,
+      gate: normGate || undefined,
+      mappedGate: normGate || undefined,
+      arrivalArea: terminalArea,
+      isRemote: false,
+      hasMapping: true,
+    };
+  }
 
   const standKeys = normStand ? getNormalizationKeys(normStand) : [];
   const gateKeys = normGate ? getNormalizationKeys(normGate) : [];
@@ -212,6 +250,20 @@ export function resolveArrivalMapping(
         };
       }
     }
+  }
+
+  // Terminal 1 / Terminal 2 gates by gate letter win over the stand map.
+  // Gate D = Concourse D (Terminal 1). Gate F = Concourse F (Terminal 2). Stand D01 etc. never triggers this.
+  const concourseAreaEarly = arrivalAreaFromGateLetter(normGate);
+  if (concourseAreaEarly) {
+    return {
+      stand: normStand || undefined,
+      gate: normGate || undefined,
+      mappedGate: normGate || undefined,
+      arrivalArea: concourseAreaEarly,
+      isRemote: false,
+      hasMapping: true,
+    };
   }
 
   // Priority 1: If standRaw is provided, match by stand keys (exact first, then base stand)
@@ -402,6 +454,7 @@ export function resolveFlightGateAndStandDisplay(flight: {
   flightNumber?: string;
   aircraftParkingPosition?: string;
   gateNumber?: string;
+  aircraftTerminal?: string;
   arrivalDepartureFlag?: string;
   aviation?: string;
 }): FlightGateStandResolution {
@@ -410,7 +463,7 @@ export function resolveFlightGateAndStandDisplay(flight: {
   const feedGate = cleanGateOrStand(flight.gateNumber);
   const isUnassignedFeedGate = !feedGate || ['unassigned', 'none', 'tbd', 'n/a', '-', '', '0', 'null', 'undefined'].includes(feedGate.toLowerCase());
 
-  const mapping = resolveArrivalMapping(arrivalStand, feedGate);
+  const mapping = resolveArrivalMapping(arrivalStand, feedGate, flight.aircraftTerminal);
   const mappedGate = mapping.mappedGate ? cleanGateOrStand(mapping.mappedGate) : (mapping.gate && mapping.gate !== 'Remote' ? cleanGateOrStand(mapping.gate) : '');
   const remoteArrivalMatch = Boolean(mapping.isRemote || (arrivalStand && resolveArrivalMapping(arrivalStand).isRemote));
 
@@ -454,11 +507,17 @@ export function resolveFlightGateAndStandDisplay(flight: {
     }
   }
 
+  // Terminal 1 / 2 flights are in Concourse D / F, never Remote, in Action Plan / ITT detail.
+  const terminalArea = arrivalAreaFromTerminal(flight.aircraftTerminal);
   let isMapped = !isUnassigned;
   let areaClassification = mapping.arrivalArea || 'Unmapped';
   let filterClassification = areaClassification;
 
-  if (remoteArrivalMatch || displayGate === 'Remote Gate' || mappedGate.toLowerCase() === 'remote') {
+  if (terminalArea) {
+    isMapped = true;
+    areaClassification = terminalArea;
+    filterClassification = terminalArea;
+  } else if (remoteArrivalMatch || displayGate === 'Remote Gate' || mappedGate.toLowerCase() === 'remote') {
     isMapped = true;
     isUnassigned = false;
     areaClassification = 'Remote';

@@ -30,6 +30,28 @@ interface ArrivalsPanelProps {
 }
 
 export type SelectableArrivalArea = ArrivalArea | 'Unmapped';
+// Arrival Area buttons with display label. Internal value for F stays 'Concourse F'.
+// Terminal 1 / Terminal 2 only in tooltip help text, as in Departures.
+export const ARRIVAL_AREA_LABELS: Record<SelectableArrivalArea, string> = {
+  Alpha: 'Alpha',
+  Golf: 'Golf',
+  H1: 'H1',
+  Juliet: 'Juliet',
+  Charlie: 'Charlie',
+  Remote: 'Remote',
+  'Concourse D': 'Concourse D',
+  'Concourse F': 'Concourse F',
+  Unmapped: 'Unmapped',
+};
+export function arrivalAreaTerminalHelp(area: SelectableArrivalArea): string {
+  if (area === 'Concourse D') return ' (Terminal 1)';
+  if (area === 'Concourse F') return ' (Terminal 2)';
+  return '';
+}
+function arrivalAreaButtonTitle(area: SelectableArrivalArea, count: number, isSelected: boolean): string {
+  const label = `${ARRIVAL_AREA_LABELS[area]}${arrivalAreaTerminalHelp(area)}`;
+  return `${isSelected ? 'Selected' : 'Toggle'}: ${label} (${count} arriving flights)`;
+}
 export const ALL_SELECTABLE_ARRIVAL_AREAS: SelectableArrivalArea[] = [
   'Alpha',
   'Golf',
@@ -37,10 +59,12 @@ export const ALL_SELECTABLE_ARRIVAL_AREAS: SelectableArrivalArea[] = [
   'Juliet',
   'Charlie',
   'Remote',
+  'Concourse D',
+  'Concourse F',
   'Unmapped',
 ];
 
-// AOCC Overview fixed 2-row grid order: Row 1 [ALL, Alpha, Golf, Remote], Row 2 [H1, Juliet, Charlie, Unmapped]
+// AOCC Overview grid order: Row 1 [ALL, Alpha, Golf, Remote], Row 2 [H1, Juliet, Charlie, Concourse D], Row 3 [Concourse F, Unmapped]
 export const AOCC_ARRIVAL_AREA_GRID_ORDER: SelectableArrivalArea[] = [
   'Alpha',
   'Golf',
@@ -48,6 +72,8 @@ export const AOCC_ARRIVAL_AREA_GRID_ORDER: SelectableArrivalArea[] = [
   'H1',
   'Juliet',
   'Charlie',
+  'Concourse D',
+  'Concourse F',
   'Unmapped',
 ];
 
@@ -64,7 +90,9 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
   const store = useStandGateStore();
   const { userId } = useDXBTheme();
   const { openTool } = useFloatingWorkspace();
-  const [displayCount, setDisplayCount] = useState<number>(100);
+  const [displayCount, setDisplayCount] = useState<number>(isAoccOverview ? 25 : 100);
+  const [overviewFiltersOpen, setOverviewFiltersOpen] = useState<boolean>(()=>{ try { return localStorage.getItem('dxb_aocc_arr_filters_open')==='1'; } catch { return false; } });
+  const toggleOverviewFilters = () => setOverviewFiltersOpen((v)=>{ const n=!v; try { localStorage.setItem('dxb_aocc_arr_filters_open', n?'1':'0'); } catch {} return n; });
   const [sortField, setSortField] = useState<'countdown' | 'time' | 'flight' | 'status' | 'area'>('countdown');
   const [sortAsc, setSortAsc] = useState<boolean>(true);
 
@@ -200,10 +228,12 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
       Juliet: 0,
       Charlie: 0,
       Remote: 0,
+      'Concourse D': 0,
+      'Concourse F': 0,
       Unmapped: 0,
     };
     activeFlights.forEach((f) => {
-      const mapping = resolveArrivalMapping(f.aircraftParkingPosition, f.gateNumber);
+      const mapping = resolveArrivalMapping(f.aircraftParkingPosition, f.gateNumber, f.aircraftTerminal);
       const area = (mapping.arrivalArea || 'Unmapped') as SelectableArrivalArea;
       if (counts[area] !== undefined) {
         counts[area]++;
@@ -218,7 +248,7 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
   const filteredFlights = useMemo(() => {
     return activeFlights.filter((f) => {
       if (selectedAreas.length > 0) {
-        const mapping = resolveArrivalMapping(f.aircraftParkingPosition, f.gateNumber);
+        const mapping = resolveArrivalMapping(f.aircraftParkingPosition, f.gateNumber, f.aircraftTerminal);
         const area = (mapping.arrivalArea || 'Unmapped') as SelectableArrivalArea;
         if (!selectedAreas.includes(area)) {
           return false;
@@ -273,8 +303,8 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
         return sortAsc ? sA.localeCompare(sB) : sB.localeCompare(sA);
       }
       if (sortField === 'area') {
-        const mapA = resolveArrivalMapping(a.aircraftParkingPosition, a.gateNumber).arrivalArea || 'ZZZ';
-        const mapB = resolveArrivalMapping(b.aircraftParkingPosition, b.gateNumber).arrivalArea || 'ZZZ';
+        const mapA = resolveArrivalMapping(a.aircraftParkingPosition, a.gateNumber, a.aircraftTerminal).arrivalArea || 'ZZZ';
+        const mapB = resolveArrivalMapping(b.aircraftParkingPosition, b.gateNumber, b.aircraftTerminal).arrivalArea || 'ZZZ';
         return sortAsc ? mapA.localeCompare(mapB) : mapB.localeCompare(mapA);
       }
       return 0;
@@ -338,9 +368,6 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
                 </h2>
                 <MobileFontScaleControl />
               </div>
-              <div className="text-[11px] font-mono text-[var(--theme-text-secondary)]">
-                DXB Inbound Flights (Dubai Local Time GST / UTC+4) · {flights.length} active
-              </div>
             </div>
           </div>
 
@@ -372,6 +399,13 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
           data-design-path="DXB OPS → Arrivals Module → Arrivals Live Feed → Filter Panel"
           className="flex flex-col gap-2.5 pt-2 border-t text-xs border-[var(--theme-border)]"
         >
+          {isAoccOverview && (
+            <button type="button" onClick={toggleOverviewFilters} aria-expanded={overviewFiltersOpen} aria-label="Arrival filters" className="min-h-[40px] w-full flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-xs text-[var(--theme-text)] hover:bg-emerald-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer">
+              <span>Arrival area: <strong>{selectedAreas.length===0 ? `All (${activeFlights.length})` : selectedAreas.join(', ')}</strong> · Status: <strong>{selectedStatuses.length===0 ? `All (${activeFlights.length})` : selectedStatuses.join(', ')}</strong></span>
+              <span className="font-semibold text-emerald-600 shrink-0">{overviewFiltersOpen ? 'Hide filters ⌃' : 'Change filters ⌄'}</span>
+            </button>
+          )}
+          {(!isAoccOverview || overviewFiltersOpen) && (<>
           {/* Row 1: Arrival Area Multi-Select Filters */}
           {isAoccOverview ? (
             <div className="flex flex-col gap-2">
@@ -402,7 +436,7 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
                 <button
                   type="button"
                   onClick={handleSelectAllAreas}
-                  className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center justify-between gap-1.5 select-none min-w-0 ${
+                  className={`flight-feed-interactive px-2.5 py-1.5 text-xs font-semibold rounded-md transition-all duration-200 ease-in-out hover:scale-105 cursor-pointer flex items-center justify-between gap-1.5 select-none min-w-0 ${
                     selectedAreas.length === 0
                       ? 'bg-emerald-600 hover:bg-emerald-500 text-[var(--theme-on-accent)] font-bold shadow-sm border border-emerald-500'
                       : 'text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-hover)] border border-[var(--theme-border)] bg-[var(--theme-card)]'
@@ -443,12 +477,12 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
                       key={area}
                       type="button"
                       onClick={() => toggleArea(area)}
-                      className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center justify-between gap-1.5 select-none min-w-0 ${
+                      className={`flight-feed-interactive px-2.5 py-1.5 text-xs font-semibold rounded-md transition-all duration-200 ease-in-out hover:scale-105 cursor-pointer flex items-center justify-between gap-1.5 select-none min-w-0 ${
                         isSelected
                           ? 'bg-emerald-600 hover:bg-emerald-500 text-[var(--theme-on-accent)] font-bold shadow-sm border border-emerald-500'
                           : 'text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-hover)] border border-[var(--theme-border)] bg-[var(--theme-card)]'
                       }`}
-                      title={`${isSelected ? 'Selected' : 'Toggle'}: ${area} (${count} arriving flights)`}
+                      title={arrivalAreaButtonTitle(area, count, isSelected)}
                     >
                       <span className="flex items-center gap-1.5 min-w-0">
                         {isSelected ? (
@@ -457,7 +491,7 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
                           <Square className="w-3.5 h-3.5 text-[var(--theme-text-secondary)] shrink-0 opacity-70" />
                         )}
                         <span className={`uppercase truncate ${isSelected ? 'text-[var(--theme-on-accent)] font-bold' : ''}`}>
-                          {area}
+                          {ARRIVAL_AREA_LABELS[area]}
                         </span>
                       </span>
                       <span
@@ -488,7 +522,7 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
                 <button
                   type="button"
                   onClick={handleSelectAllAreas}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap select-none ${
+                  className={`flight-feed-interactive px-2.5 py-1 text-xs font-semibold rounded-md transition-all duration-200 ease-in-out hover:scale-105 cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap select-none ${
                     selectedAreas.length === 0
                       ? 'bg-emerald-600 hover:bg-emerald-500 text-white font-bold shadow-sm border border-emerald-500'
                       : 'text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-hover)] border border-[var(--theme-border)] bg-[var(--theme-card)]'
@@ -525,19 +559,19 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
                       key={area}
                       type="button"
                       onClick={() => toggleArea(area)}
-                      className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap select-none ${
+                      className={`flight-feed-interactive px-2.5 py-1 text-xs font-semibold rounded-md transition-all duration-200 ease-in-out hover:scale-105 cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap select-none ${
                         isSelected
                           ? 'bg-emerald-600 hover:bg-emerald-500 text-white font-bold shadow-sm border border-emerald-500'
                           : 'text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-hover)] border border-[var(--theme-border)] bg-[var(--theme-card)]'
                       }`}
-                      title={`${isSelected ? 'Selected' : 'Toggle'}: ${area} (${count} arriving flights)`}
+                      title={arrivalAreaButtonTitle(area, count, isSelected)}
                     >
                       {isSelected ? (
                         <CheckSquare className="w-3.5 h-3.5 text-white shrink-0" />
                       ) : (
                         <Square className="w-3.5 h-3.5 text-[var(--theme-text-secondary)] shrink-0 opacity-70" />
                       )}
-                      <span className={isSelected ? 'text-white font-bold' : ''}>{area}</span>
+                      <span className={isSelected ? 'text-white font-bold' : ''}>{ARRIVAL_AREA_LABELS[area]}</span>
                       <span
                         className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
                           isSelected
@@ -730,11 +764,12 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
               Strictly Gate (never stand) · Buffer window: {store.operationalSettings.gateConflictWindowMinutes ?? 30}m
             </span>
           </div>
+          </>)}
         </div>
       </div>
 
       {/* DESKTOP / TABLET: High-Density Operations Table (Hidden on small mobile) */}
-      <div className="hidden sm:block overflow-x-auto flex-1 scrollbar-thin">
+      <div className={`hidden sm:block overflow-x-auto flex-1 scrollbar-thin ${isAoccOverview ? 'max-h-[62vh] overflow-y-auto' : ''}`}>
         <table
           data-design-id="arrivals-flight-table"
           data-design-name="Flight Table"
@@ -792,7 +827,7 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
               const sched = getScheduledArrivalTime(flight);
               const gate = getGateDisplay(flight);
               const terminal = getTerminalDisplay(flight);
-              const mapping = resolveArrivalMapping(flight.aircraftParkingPosition, flight.gateNumber);
+              const mapping = resolveArrivalMapping(flight.aircraftParkingPosition, flight.gateNumber, flight.aircraftTerminal);
               const countdown = getFlightCountdown(flight, now);
               const conflict = getFlightGateConflict(flight, allFlights || flights);
               const displayStatus = formatFlightStatusDisplay(flight);
@@ -1021,12 +1056,12 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
       </div>
 
       {/* MOBILE: Touch-Optimized Mobile Cards View (Visible on small screens) */}
-      <div className="block sm:hidden p-2.5 space-y-2.5 overflow-y-auto flex-1">
+      <div className={`block sm:hidden p-2.5 space-y-2.5 overflow-y-auto flex-1 ${isAoccOverview ? 'max-h-[55vh]' : ''}`}>
         {visibleFlights.map((flight, idx) => {
           const actual = getActualArrivalTime(flight);
           const sched = getScheduledArrivalTime(flight);
           const terminal = getTerminalDisplay(flight);
-          const mapping = resolveArrivalMapping(flight.aircraftParkingPosition, flight.gateNumber);
+          const mapping = resolveArrivalMapping(flight.aircraftParkingPosition, flight.gateNumber, flight.aircraftTerminal);
           const countdown = getFlightCountdown(flight, now);
           const conflict = getFlightGateConflict(flight, allFlights || flights);
 
