@@ -183,6 +183,35 @@ const ACTION_PLAN_GROUP_START_KEYS = new Set(ACTION_PLAN_GROUPS.map((group) => g
 
 const followByStickyWidth = ACTION_PLAN_COLUMNS.find((column) => column.key === 'followBy')!.widthPx;
 
+// Below 640px only these columns fit on a phone screen.
+const PHONE_COLUMN_KEYS = new Set(['inboundFlt', 'connTime', 'status', 'remarks', 'followBy']);
+const PHONE_COLUMN_LABELS: Record<string, string> = {
+  inboundFlt: 'Inbound',
+  connTime: 'Conn',
+  status: 'Status',
+  remarks: 'Remarks',
+  followBy: 'Follow Up',
+};
+const PHONE_QUERY = '(max-width: 639px)';
+
+const useIsPhoneLayout = (): boolean => {
+  const [isPhone, setIsPhone] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+    return window.matchMedia(PHONE_QUERY).matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia(PHONE_QUERY);
+    const onChange = (event: MediaQueryListEvent) => setIsPhone(event.matches);
+    setIsPhone(query.matches);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
+
+  return isPhone;
+};
+
 const ACTION_PLAN_STICKY_CSS = `
   [data-action-plan-sticky-stage] {
     isolation: isolate;
@@ -300,6 +329,48 @@ const ACTION_PLAN_STICKY_CSS = `
   }
   :is([data-theme='dxb-light'], .theme-dxb-light) [data-action-plan-sticky-stage] tbody tr[data-action-plan-row-state='tight'] td:first-child {
     box-shadow: inset 3px 0 0 rgb(245 158 11 / 0.9), inset -1px 0 0 var(--theme-border);
+  }
+  /* Phone fits the key columns in one screen: no sideways swipe. */
+  [data-action-plan-sticky-stage][data-action-plan-mobile='true'] table {
+    table-layout: fixed;
+  }
+  [data-action-plan-sticky-stage][data-action-plan-mobile='true'] :is(th, td)[data-action-plan-column] {
+    position: static;
+    box-shadow: none;
+    padding-left: 3px;
+    padding-right: 3px;
+    font-size: 9px;
+  }
+  [data-action-plan-sticky-stage][data-action-plan-mobile='true'] [data-action-plan-column='status'] span {
+    font-size: 8px;
+    letter-spacing: 0;
+  }
+  [data-action-plan-sticky-stage][data-action-plan-mobile='true'] [data-action-plan-column='followBy'] input {
+    font-size: 9px;
+  }
+  [data-action-plan-sticky-stage][data-action-plan-mobile='true'] [data-action-plan-column='remarks'] span {
+    font-size: 8.5px;
+  }
+  [data-action-plan-sticky-stage][data-action-plan-mobile='true'] [data-action-plan-column='inboundFlt'] {
+    width: 26% !important;
+  }
+  [data-action-plan-sticky-stage][data-action-plan-mobile='true'] [data-action-plan-column='connTime'] {
+    width: 14% !important;
+  }
+  [data-action-plan-sticky-stage][data-action-plan-mobile='true'] [data-action-plan-column='status'] {
+    width: 24% !important;
+  }
+  [data-action-plan-sticky-stage][data-action-plan-mobile='true'] [data-action-plan-column='remarks'] {
+    width: 18% !important;
+  }
+  [data-action-plan-sticky-stage][data-action-plan-mobile='true'] [data-action-plan-inbound-gate] {
+    display: none;
+  }
+  [data-action-plan-sticky-stage][data-action-plan-mobile='true'] [data-action-plan-column='followBy'] {
+    width: 18% !important;
+  }
+  [data-action-plan-sticky-stage][data-action-plan-mobile='true'] :is(th, td)[data-action-plan-column]:not([data-action-plan-column='inboundFlt']):not([data-action-plan-column='connTime']):not([data-action-plan-column='status']):not([data-action-plan-column='remarks']):not([data-action-plan-column='followBy']) {
+    display: none;
   }
 `;
 
@@ -448,7 +519,9 @@ const ActionPlanTableRowBase: React.FC<ActionPlanTableRowProps> = ({
                 inboundBayGateDisplay &&
                 inboundBayGateDisplay !== '—' &&
                 inboundBayGateDisplay !== 'Unassigned' && (
-                  <span className="shrink-0">· {inboundBayGateDisplay}</span>
+                  <span data-action-plan-inbound-gate="true" className="shrink-0">
+                    · {inboundBayGateDisplay}
+                  </span>
                 )}
             </span>
           </div>
@@ -538,7 +611,7 @@ const ActionPlanTableRowBase: React.FC<ActionPlanTableRowProps> = ({
       </td>
 
       {/* 15. Bags */}
-      <td className="box-border py-1 px-2.5 overflow-hidden text-center font-mono font-semibold text-[var(--theme-text-secondary)] w-[54px] align-middle [font-variant-numeric:tabular-nums]">
+      <td data-action-plan-column="bags" className="box-border py-1 px-2.5 overflow-hidden text-center font-mono font-semibold text-[var(--theme-text-secondary)] w-[54px] align-middle [font-variant-numeric:tabular-nums]">
         {displayCount(plan.bags)}
       </td>
 
@@ -586,7 +659,7 @@ const ActionPlanTableRowBase: React.FC<ActionPlanTableRowProps> = ({
           className="w-full min-w-0 rounded px-1 py-1 bg-transparent text-[11px] font-mono text-[var(--theme-text)] outline-none focus:bg-[var(--theme-card-secondary)] focus:ring-1 focus:ring-amber-500"
         />
       </td>
-      <td className="box-border py-1 px-2 overflow-hidden w-[128px] align-middle">
+      <td data-action-plan-column="hccRemarks" className="box-border py-1 px-2 overflow-hidden w-[128px] align-middle">
         <input
           type="text"
           key={plan.hccRemarks || ''}
@@ -597,7 +670,7 @@ const ActionPlanTableRowBase: React.FC<ActionPlanTableRowProps> = ({
           className="w-full min-w-0 rounded px-1 py-1 bg-transparent text-[11px] font-mono text-[var(--theme-text)] outline-none focus:bg-[var(--theme-card-secondary)] focus:ring-1 focus:ring-amber-500"
         />
       </td>
-      <td className="box-border py-1 px-2 overflow-hidden w-[108px] align-middle">
+      <td data-action-plan-column="tccAction" className="box-border py-1 px-2 overflow-hidden w-[108px] align-middle">
         <input
           type="text"
           key={plan.tccAction || ''}
@@ -608,7 +681,7 @@ const ActionPlanTableRowBase: React.FC<ActionPlanTableRowProps> = ({
           className="w-full min-w-0 rounded px-1 py-1 bg-transparent text-[11px] font-mono text-[var(--theme-text)] outline-none focus:bg-[var(--theme-card-secondary)] focus:ring-1 focus:ring-amber-500"
         />
       </td>
-      <td className="box-border py-1 px-2 overflow-hidden w-[128px] align-middle">
+      <td data-action-plan-column="tccRemarks" className="box-border py-1 px-2 overflow-hidden w-[128px] align-middle">
         <input
           type="text"
           key={plan.tccRemarks || ''}
@@ -760,6 +833,14 @@ const ActionPlanGrid: React.FC<ActionPlanGridProps> = React.memo(({
   const OVERSCAN = 8;
   const [tableScrollTop, setTableScrollTop] = useState<number>(0);
   const [tableContainerHeight, setTableContainerHeight] = useState<number>(640);
+  const isPhoneLayout = useIsPhoneLayout();
+  const visibleColumns = useMemo(
+    () =>
+      isPhoneLayout
+        ? ACTION_PLAN_COLUMNS.filter((col) => PHONE_COLUMN_KEYS.has(col.key))
+        : ACTION_PLAN_COLUMNS,
+    [isPhoneLayout]
+  );
   const tableContainerRef = useRef<HTMLDivElement>(null);
   const scrollRafRef = useRef<number | null>(null);
   const lastVirtualStartIndexRef = useRef<number>(-1);
@@ -829,31 +910,36 @@ const ActionPlanGrid: React.FC<ActionPlanGridProps> = React.memo(({
       <div
         className="overflow-x-auto max-h-[660px] overflow-y-auto relative border border-[var(--theme-border)] rounded-lg shadow-inner"
         data-action-plan-sticky-stage="inbound"
+        data-action-plan-mobile={isPhoneLayout ? 'true' : undefined}
         ref={tableContainerRef}
         onScroll={handleTableScroll}
       >
         <style>{ACTION_PLAN_STICKY_CSS}</style>
         <table
           className="w-full text-left border-collapse text-xs table-fixed [&_th]:border [&_td]:border [&_th]:border-[var(--theme-border)] [&_td]:border-[var(--theme-border)]"
-          style={{ minWidth: `${ACTION_PLAN_TABLE_MIN_WIDTH}px` }}
+          style={{ minWidth: isPhoneLayout ? 0 : `${ACTION_PLAN_TABLE_MIN_WIDTH}px` }}
         >
-          <colgroup>
-            {ACTION_PLAN_COLUMNS.map((col) => (
-              <col key={col.key} style={{ width: `${col.widthPx}px` }} />
-            ))}
-          </colgroup>
+          {!isPhoneLayout && (
+            <colgroup>
+              {ACTION_PLAN_COLUMNS.map((col) => (
+                <col key={col.key} style={{ width: `${col.widthPx}px` }} />
+              ))}
+            </colgroup>
+          )}
           <thead className="sticky top-0 z-30 bg-[var(--theme-toolbar)]">
             {/* Group band: Flight, Cabin split, Connection, Handling, Follow-up */}
-            <tr data-action-plan-group-band="true" className="bg-[var(--theme-toolbar)]">
-              {ACTION_PLAN_GROUPS.map((group) => (
-                <th key={group.label} colSpan={group.keys.length} scope="colgroup">
-                  {group.label}
-                </th>
-              ))}
-            </tr>
+            {!isPhoneLayout && (
+              <tr data-action-plan-group-band="true" className="bg-[var(--theme-toolbar)]">
+                {ACTION_PLAN_GROUPS.map((group) => (
+                  <th key={group.label} colSpan={group.keys.length} scope="colgroup">
+                    {group.label}
+                  </th>
+                ))}
+              </tr>
+            )}
             {/* Column names come before the filter boxes, so you read the column first */}
             <tr className="bg-[var(--theme-toolbar)] border-b border-[var(--theme-border)] text-[11px] font-mono text-[var(--theme-text)] uppercase tracking-wider select-none shadow-md">
-              {ACTION_PLAN_COLUMNS.map((col) => (
+              {visibleColumns.map((col) => (
                 <th
                   key={col.key}
                   data-action-plan-column={col.key}
@@ -865,13 +951,13 @@ const ActionPlanGrid: React.FC<ActionPlanGridProps> = React.memo(({
                     col.widthPx <= 46 ? 'px-2' : col.widthPx >= 115 ? 'px-3' : 'px-2.5'
                   } ${col.widthClass}`}
                 >
-                  {col.label}
+                  {isPhoneLayout ? (PHONE_COLUMN_LABELS[col.key] ?? col.label) : col.label}
                 </th>
               ))}
             </tr>
             {/* Filter boxes sit under the names they filter */}
             <tr className="bg-[var(--theme-toolbar)]">
-              {ACTION_PLAN_COLUMNS.map((col) => {
+              {visibleColumns.map((col) => {
                 const filter = ACTION_PLAN_COLUMN_FILTERS[col.key];
                 if (!filter) {
                   return <th key={`filter-${col.key}`} data-action-plan-column={col.key} aria-hidden="true" className="p-1 bg-[var(--theme-toolbar)]" />;

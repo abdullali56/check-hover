@@ -151,7 +151,7 @@ export async function runActionPlanLayoutContractTests() {
   );
   assert(
     tsx.includes('table-fixed [&_th]:border') &&
-      tsx.includes('style={{ minWidth: `${ACTION_PLAN_TABLE_MIN_WIDTH}px` }}') &&
+      tsx.includes('style={{ minWidth: isPhoneLayout ? 0 : `${ACTION_PLAN_TABLE_MIN_WIDTH}px` }}') &&
       tsx.includes('export const ACTION_PLAN_TABLE_MIN_WIDTH = 1592'),
     'Action Plan table uses fixed layout and the current column-contract width'
   );
