@@ -3141,27 +3141,40 @@ export const OperationsFollowUpCenter: React.FC<OperationsFollowUpCenterProps> =
                 {assigneeOptions.options.some(
                   (option) => option.id !== 'ASSIGNED' && option.id !== 'UNASSIGNED'
                 ) && (
-                  <div
-                    role="group"
-                    aria-label="Filter Action Plan by Follow Up By name"
-                    className="flex items-center gap-1.5 overflow-x-auto overscroll-x-contain p-1.5 rounded-lg border shadow-sm bg-[var(--theme-toolbar)] border-[var(--theme-border)]"
-                  >
-                    {assigneeOptions.options
-                      .filter(
-                        (option) => option.id !== 'ASSIGNED' && option.id !== 'UNASSIGNED'
-                      )
-                      .map((item) => (
-                        <AssigneeChip
-                          key={item.id}
-                          item={item}
-                          isSelected={assigneeFilter === item.id}
-                          onSelect={(id) =>
-                            setAssigneeFilter((current) =>
-                              id === 'ALL' || current === id ? 'ALL' : id
-                            )
-                          }
-                        />
-                      ))}
+                  <div className="flex items-center gap-2 p-1.5 rounded-lg border shadow-sm bg-[var(--theme-toolbar)] border-[var(--theme-border)]">
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-blue-500 shrink-0">
+                      Name
+                    </span>
+                    <div className="relative flex-1 min-w-0">
+                      <select
+                        aria-label="Filter Action Plan records by Follow Up By name"
+                        title="Filter Action Plan records by Follow Up By name"
+                        value={
+                          assigneeFilter !== 'ALL' &&
+                          assigneeFilter !== 'ASSIGNED' &&
+                          assigneeFilter !== 'UNASSIGNED'
+                            ? assigneeFilter
+                            : ''
+                        }
+                        onChange={(event) =>
+                          setAssigneeFilter(event.target.value || 'ALL')
+                        }
+                        className="w-full appearance-none rounded-lg border border-[var(--theme-border)] bg-[var(--theme-card)] pl-2 pr-7 py-1.5 text-[11px] font-mono font-bold uppercase tracking-wide text-[var(--theme-text)] outline-none focus:border-blue-500 cursor-pointer"
+                      >
+                        <option value="">All names</option>
+                        {assigneeOptions.options
+                          .filter(
+                            (option) =>
+                              option.id !== 'ASSIGNED' && option.id !== 'UNASSIGNED'
+                          )
+                          .map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.id} ({item.count})
+                            </option>
+                          ))}
+                      </select>
+                      <ChevronDown className="pointer-events-none absolute right-2 top-2 h-3.5 w-3.5 text-[var(--theme-text-secondary)]" />
+                    </div>
                   </div>
                 )}
               </div>
