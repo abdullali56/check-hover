@@ -6,6 +6,8 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { AoccFilterGrid } from '../AoccFilterGrid';
 import { ActionPlanConnectionDetailModal } from './ActionPlanConnectionDetailModal';
+import { AdminAuthModal } from '../AdminAuthModal';
+import { useAdminAuth } from '../../utils/adminAuth';
 import {
   ActionPlanRecord,
   CentralConnectionRecord,
@@ -79,7 +81,22 @@ import {
   HelpCircle,
   X,
   FileText,
+  Lock,
 } from 'lucide-react';
+
+/**
+ * CLEAR CURRENT is open only 16:00-17:00 and 04:00-05:00 Gulf Standard Time.
+ * Admin authorization unlocks it at any time.
+ */
+export function isActionPlanClearWindowOpen(date: Date = new Date()): boolean {
+  const hourText = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Dubai',
+    hour: '2-digit',
+    hourCycle: 'h23',
+  }).format(date);
+  const hour = Number(hourText);
+  return hour === 16 || hour === 4;
+}
 
 // Gate to Arrival Area Mapping Helper (delegates strictly to StandGateStore approved mapping)
 export function getArrivalAreaForGate(gateOrStand?: string): ActionPlanArrivalAreaKey {
@@ -1536,6 +1553,15 @@ export const OperationsFollowUpCenter: React.FC<OperationsFollowUpCenterProps> =
   const [isReplaceMode, setIsReplaceMode] = useState<boolean>(false);
   const [importText, setImportText] = useState<string>('');
   const [isActionPlanSaving, setIsActionPlanSaving] = useState<boolean>(false);
+  const { isAuthorized: isAdminAuthorized } = useAdminAuth();
+  const [isClearAdminModalOpen, setIsClearAdminModalOpen] = useState<boolean>(false);
+  const [gstNow, setGstNow] = useState<Date>(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setGstNow(new Date()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const isClearWindowOpen = isActionPlanClearWindowOpen(gstNow);
+  const canClearCurrent = isClearWindowOpen || isAdminAuthorized;
   const [actionPlanVersion, setActionPlanVersion] = useState<string>(() => ECCOperationsService.getActionPlanVersion());
   const [importNotification, setImportNotification] = useState<{
     message: string;
@@ -2116,12 +2142,12 @@ export const OperationsFollowUpCenter: React.FC<OperationsFollowUpCenterProps> =
   const renderConnectionLifecycleAuditPanel = () => (
     <div className="p-4 rounded-2xl bg-[var(--theme-card)] border border-[var(--theme-border)] space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--theme-border)]/80 pb-3">
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 font-bold">
+        <div className="flex items-start gap-2 min-w-0">
+          <div className="w-7 h-7 shrink-0 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 font-bold">
             <Activity className="w-4 h-4" />
           </div>
-          <div>
-            <h4 className="text-xs font-mono font-bold text-[var(--theme-text)] uppercase tracking-wider flex items-center gap-2">
+          <div className="min-w-0">
+            <h4 className="text-xs font-mono font-bold text-[var(--theme-text)] uppercase tracking-wider flex flex-wrap items-center gap-2">
               Connection Lifecycle Audit Report
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
                 Arrivals + Departures Live Feed Source of Truth
@@ -2132,7 +2158,7 @@ export const OperationsFollowUpCenter: React.FC<OperationsFollowUpCenterProps> =
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <button
             type="button"
             onClick={() => setShowLifecycleDetails((prev) => !prev)}
@@ -2185,7 +2211,7 @@ export const OperationsFollowUpCenter: React.FC<OperationsFollowUpCenterProps> =
             <span>Date-Aware Connection Lifecycle Audit Log ({lifecycleAudit.details?.length || 0} Records)</span>
             <span className="text-[10px] text-[var(--theme-text-secondary)] font-normal">Strict Flight # + Operational Date Matching</span>
           </div>
-          <div className="max-h-[320px] overflow-y-auto rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg)]/80">
+          <div className="max-h-[320px] overflow-y-auto overflow-x-auto rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg)]/80">
             <table className="w-full text-left border-collapse text-xs font-mono">
               <thead className="sticky top-0 bg-[var(--theme-card)] text-[10px] text-[var(--theme-text-secondary)] uppercase">
                 <tr className="border-b border-[var(--theme-border)]">
@@ -2229,6 +2255,33 @@ export const OperationsFollowUpCenter: React.FC<OperationsFollowUpCenterProps> =
       )}
     </div>
   );
+
+  const handleClearCurrentActionPlan = async () => {
+    if (isActionPlanSaving) return;
+    setIsActionPlanSaving(true);
+    try {
+      const res = await ECCOperationsService.clearActionPlansShared();
+      setSearchQuery('');
+      setConnectionStatusFilter('ALL');
+      setConnectionLifecycleTab('ACTIVE');
+      setIttFilter(false);
+      setEscortFilter(false);
+      setImportText('');
+      setImportNotification({
+        message: `SAVED AND SYNCHRONIZED: Action Plan cleared for all users (Version ${res.actionPlanVersion}).`,
+        type: 'success',
+      });
+      setTiResult(null);
+      setActiveReport(null);
+    } catch {
+      setImportNotification({
+        message: 'ACTION PLAN SAVE FAILED — SHARED DATA WAS NOT UPDATED',
+        type: 'error',
+      });
+    } finally {
+      setIsActionPlanSaving(false);
+    }
+  };
 
   return (
     <div className="flex flex-col h-full bg-[var(--theme-background)] text-[var(--theme-text)] font-sans selection:bg-amber-500/30 selection:text-amber-200">
@@ -2294,7 +2347,7 @@ export const OperationsFollowUpCenter: React.FC<OperationsFollowUpCenterProps> =
           onClick={() => setShowAuditActions((visible) => !visible)}
           aria-expanded={showAuditActions}
           aria-controls={showAuditActions ? 'ecc-audit-actions' : undefined}
-          className="flex w-full items-center justify-between gap-2 text-left text-xs font-mono font-bold text-amber-400 shrink-0 cursor-pointer"
+          className="inline-flex w-fit items-center gap-2 text-left text-xs font-mono font-bold text-amber-400 shrink-0 cursor-pointer rounded-lg border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 px-2.5 py-1"
         >
           <span className="flex items-center gap-1.5">
             <ShieldCheck className="w-4 h-4" />
@@ -2360,11 +2413,11 @@ export const OperationsFollowUpCenter: React.FC<OperationsFollowUpCenterProps> =
       </div>
 
       {/* Navigation Sub-Tabs */}
-      <div className={`${standaloneActionPlan ? 'hidden' : ''} bg-[var(--theme-background)] border-b border-[var(--theme-border)] px-2 sm:px-6 pt-2 shrink-0 flex items-center gap-1 overflow-x-auto scrollbar-none`}>
+      <div className={`${standaloneActionPlan ? 'hidden' : ''} bg-[var(--theme-background)] border-b border-[var(--theme-border)] px-2 sm:px-6 pt-2 shrink-0 flex items-center gap-1 overflow-x-auto lg:flex-wrap lg:overflow-visible scrollbar-none`}>
         <button
           onClick={() => setActiveSubTab('dashboard')}
           title="ECC Health Dashboard"
-          className={`px-2.5 sm:px-4 py-2 text-xs font-mono font-bold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+          className={`px-2 sm:px-3 py-2 text-xs font-mono font-bold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeSubTab === 'dashboard'
               ? 'border-amber-400 text-amber-300 bg-amber-500/5'
               : 'border-transparent text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)]'
@@ -2377,7 +2430,7 @@ export const OperationsFollowUpCenter: React.FC<OperationsFollowUpCenterProps> =
         <button
           onClick={() => setActiveSubTab('action_plan')}
           title="Action Plan (Passenger Source)"
-          className={`px-2.5 sm:px-4 py-2 text-xs font-mono font-bold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+          className={`px-2 sm:px-3 py-2 text-xs font-mono font-bold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeSubTab === 'action_plan'
               ? 'border-amber-400 text-amber-300 bg-amber-500/5'
               : 'border-transparent text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)]'
@@ -2393,7 +2446,7 @@ export const OperationsFollowUpCenter: React.FC<OperationsFollowUpCenterProps> =
         <button
           onClick={() => setActiveSubTab('ti_data')}
           title="TI Data & Telex Audit"
-          className={`px-2.5 sm:px-4 py-2 text-xs font-mono font-bold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+          className={`px-2 sm:px-3 py-2 text-xs font-mono font-bold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeSubTab === 'ti_data'
               ? 'border-amber-400 text-amber-300 bg-amber-500/5'
               : 'border-transparent text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)]'
@@ -2406,7 +2459,7 @@ export const OperationsFollowUpCenter: React.FC<OperationsFollowUpCenterProps> =
         <button
           onClick={() => setActiveSubTab('validation_reports')}
           title="Validation Reports"
-          className={`px-2.5 sm:px-4 py-2 text-xs font-mono font-bold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+          className={`px-2 sm:px-3 py-2 text-xs font-mono font-bold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeSubTab === 'validation_reports'
               ? 'border-amber-400 text-amber-300 bg-amber-500/5'
               : 'border-transparent text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)]'
@@ -2430,7 +2483,7 @@ export const OperationsFollowUpCenter: React.FC<OperationsFollowUpCenterProps> =
         <button
           onClick={() => setActiveSubTab('logs')}
           title="ECC GST Audit Logs"
-          className={`px-2.5 sm:px-4 py-2 text-xs font-mono font-bold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+          className={`px-2 sm:px-3 py-2 text-xs font-mono font-bold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeSubTab === 'logs'
               ? 'border-amber-400 text-amber-300 bg-amber-500/5'
               : 'border-transparent text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)]'
@@ -2446,7 +2499,7 @@ export const OperationsFollowUpCenter: React.FC<OperationsFollowUpCenterProps> =
         <button
           onClick={() => setActiveSubTab('ai_assistant')}
           title="AI Assistant ECC 2.2"
-          className={`px-2.5 sm:px-4 py-2 text-xs font-mono font-bold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+          className={`px-2 sm:px-3 py-2 text-xs font-mono font-bold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeSubTab === 'ai_assistant'
               ? 'border-amber-400 text-amber-300 bg-amber-500/5'
               : 'border-transparent text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)]'
@@ -2480,11 +2533,11 @@ export const OperationsFollowUpCenter: React.FC<OperationsFollowUpCenterProps> =
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 w-full md:w-auto md:shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsImportModalOpen(true)}
-                  className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-[var(--theme-on-warning)] font-bold font-mono text-xs transition-colors flex items-center gap-1.5 shadow-sm"
+                  className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-[var(--theme-on-warning)] font-bold font-mono text-xs transition-colors flex items-center gap-1.5 whitespace-nowrap shadow-sm"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   <span>Import Action Plan</span>
@@ -2492,7 +2545,7 @@ export const OperationsFollowUpCenter: React.FC<OperationsFollowUpCenterProps> =
                 <button
                   type="button"
                   onClick={() => handleRunAudit('FULL')}
-                  className="px-3 py-2 rounded-xl bg-[var(--theme-card-secondary)] hover:bg-[var(--theme-hover)] text-[var(--theme-text)] font-mono text-xs font-bold border border-[var(--theme-border)] transition-colors flex items-center gap-1.5"
+                  className="px-3 py-2 rounded-xl bg-[var(--theme-card-secondary)] hover:bg-[var(--theme-hover)] text-[var(--theme-text)] font-mono text-xs font-bold border border-[var(--theme-border)] transition-colors flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <RefreshCw className="w-3.5 h-3.5 text-amber-400" />
                   <span>Re-Evaluate Health</span>
@@ -2834,8 +2887,7 @@ export const OperationsFollowUpCenter: React.FC<OperationsFollowUpCenterProps> =
                 })}
               </div>
 
-              {/* Phone hides these actions: the board stays readable on a small screen. */}
-              <div className="hidden sm:grid sm:grid-cols-2 2xl:grid-cols-4 gap-1.5 w-full" data-action-plan-actions>
+              <div className="flex flex-wrap items-center gap-2 w-full" data-action-plan-actions>
                 <button
                   type="button"
                   onClick={() => {
@@ -2847,7 +2899,7 @@ export const OperationsFollowUpCenter: React.FC<OperationsFollowUpCenterProps> =
                       type: 'success',
                     });
                   }}
-                  className="w-full justify-center px-2 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-mono font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="justify-center px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-[11px] font-mono font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
                   title="Re-run lifecycle evaluation against live Arrivals and Departures feeds without re-importing"
                 >
                   <RefreshCw className="w-3.5 h-3.5 text-amber-400" />
@@ -2864,7 +2916,7 @@ export const OperationsFollowUpCenter: React.FC<OperationsFollowUpCenterProps> =
                     setTiResult(null);
                     setActiveReport(null);
                   }}
-                  className="w-full justify-center px-3 py-2 rounded-xl bg-[var(--theme-card-secondary)] hover:bg-[var(--theme-hover)] text-[var(--theme-text)] font-black font-mono text-xs transition-all flex items-center gap-2 shadow-lg border border-[var(--theme-border)] hover:border-sky-500/50 cursor-pointer group"
+                  className="justify-center px-3 py-1.5 rounded-lg bg-[var(--theme-card-secondary)] hover:bg-[var(--theme-hover)] text-[var(--theme-text)] font-black font-mono text-[11px] transition-all flex items-center gap-2 whitespace-nowrap border border-[var(--theme-border)] hover:border-sky-500/50 cursor-pointer group"
                 >
                   <RefreshCw className="w-4 h-4 text-sky-400 group-hover:rotate-180 transition-transform duration-500" />
                   <div className="flex flex-col items-start leading-none">
@@ -2875,38 +2927,37 @@ export const OperationsFollowUpCenter: React.FC<OperationsFollowUpCenterProps> =
                 <button
                   type="button"
                   disabled={isActionPlanSaving}
-                  onClick={async () => {
-                    if (isActionPlanSaving) return;
-                    setIsActionPlanSaving(true);
-                    try {
-                      const res = await ECCOperationsService.clearActionPlansShared();
-                      setSearchQuery('');
-                      setConnectionStatusFilter('ALL');
-                      setConnectionLifecycleTab('ACTIVE');
-                      setIttFilter(false);
-                      setEscortFilter(false);
-                      setImportText('');
-                      setImportNotification({
-                        message: `SAVED AND SYNCHRONIZED: Action Plan cleared for all users (Version ${res.actionPlanVersion}).`,
-                        type: 'success',
-                      });
-                      setTiResult(null);
-                      setActiveReport(null);
-                    } catch {
-                      setImportNotification({
-                        message: 'ACTION PLAN SAVE FAILED — SHARED DATA WAS NOT UPDATED',
-                        type: 'error',
-                      });
-                    } finally {
-                      setIsActionPlanSaving(false);
+                  data-clear-current-state={canClearCurrent ? 'unlocked' : 'locked'}
+                  onClick={() => {
+                    if (!canClearCurrent) {
+                      setIsClearAdminModalOpen(true);
+                      return;
                     }
+                    void handleClearCurrentActionPlan();
                   }}
-                  className="w-full justify-center px-3 py-2 rounded-xl bg-rose-900/40 hover:bg-rose-900 disabled:opacity-50 text-rose-100 font-black font-mono text-xs transition-all flex items-center gap-2 shadow-lg border border-rose-900/60 hover:border-rose-500 cursor-pointer group"
+                  title={
+                    canClearCurrent
+                      ? 'Clear the current Action Plan for all users'
+                      : 'Locked. Clear is available 16:00-17:00 and 04:00-05:00 GST. Admin can unlock at any time.'
+                  }
+                  className="justify-center px-3 py-1.5 rounded-lg bg-rose-900/40 hover:bg-rose-900 disabled:opacity-50 text-rose-100 font-black font-mono text-[11px] transition-all flex items-center gap-2 whitespace-nowrap border border-rose-900/60 hover:border-rose-500 cursor-pointer group"
                 >
-                  <Trash2 className="w-4 h-4 text-rose-400 group-hover:scale-110 transition-transform" />
+                  {canClearCurrent ? (
+                    <Trash2 className="w-4 h-4 text-rose-400 group-hover:scale-110 transition-transform" />
+                  ) : (
+                    <Lock className="w-4 h-4 text-rose-300" />
+                  )}
                   <div className="flex flex-col items-start leading-none">
-                    <span>{isActionPlanSaving ? 'SAVING...' : 'CLEAR CURRENT'}</span>
-                    <span className="text-[9px] opacity-60 font-bold uppercase mt-0.5">Action Plan</span>
+                    <span>
+                      {isActionPlanSaving
+                        ? 'SAVING...'
+                        : canClearCurrent
+                          ? 'CLEAR CURRENT'
+                          : 'CLEAR CURRENT (LOCKED)'}
+                    </span>
+                    <span className="text-[9px] opacity-60 font-bold uppercase mt-0.5">
+                      {canClearCurrent ? 'Action Plan' : 'Admin Unlock 16-17 / 04-05 GST'}
+                    </span>
                   </div>
                 </button>
                 <button
@@ -2915,7 +2966,7 @@ export const OperationsFollowUpCenter: React.FC<OperationsFollowUpCenterProps> =
                     setIsReplaceMode(false);
                     setIsImportModalOpen(true);
                   }}
-                  className="w-full justify-center px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-[var(--theme-on-warning)] font-bold font-mono text-xs transition-colors flex items-center gap-1.5 shadow-sm cursor-pointer"
+                  className="justify-center px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-[var(--theme-on-warning)] font-bold font-mono text-[11px] transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   <span>Upload / Import</span>
@@ -4291,6 +4342,16 @@ Query: "${query}"
         liveFlights={liveFlights}
         onClose={() => setInspectedActionPlan(null)}
         onOpenPagingPlacard={onOpenPagingPlacard}
+      />
+
+      <AdminAuthModal
+        isOpen={isClearAdminModalOpen}
+        onClose={() => setIsClearAdminModalOpen(false)}
+        onSuccess={() => {
+          void handleClearCurrentActionPlan();
+        }}
+        actionTitle="Admin Unlock: Clear Current Action Plan"
+        actionDescription="CLEAR CURRENT is locked outside 16:00-17:00 and 04:00-05:00 GST. Enter the admin password to unlock and clear now."
       />
     </div>
   );

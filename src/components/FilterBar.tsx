@@ -156,7 +156,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
     >
       <div className="w-full max-w-full flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 lg:gap-3 min-w-0">
         {/* Top Section on Mobile / Right Section on Desktop: Search Bar & Counters */}
-        <div className="order-2 lg:order-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1 lg:max-w-lg lg:justify-end min-w-0 w-full">
+        <div className="order-2 lg:order-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1 lg:flex-none lg:w-[420px] lg:max-w-[45%] lg:justify-end min-w-0 w-full">
           {/* Search Box with High-Contrast Border & Icon (Top on mobile) */}
           <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[170px] sm:max-w-xs">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--theme-accent)] pointer-events-none" />
@@ -197,9 +197,9 @@ export const FilterBar: React.FC<FilterBarProps> = ({
         </div>
 
         {/* Filters Section (Under Search on Mobile / Left on Desktop) */}
-        <div className="order-1 lg:order-1 grid grid-cols-2 lg:flex lg:flex-wrap items-center gap-1.5 lg:gap-2 min-w-0 w-full">
+        <div className="order-1 lg:order-1 grid grid-cols-2 sm:flex sm:flex-wrap lg:flex-1 items-center gap-1.5 sm:gap-2 min-w-0 w-full">
           {compact && (
-            <button type="button" onClick={()=>setShowMoreFilters((v)=>!v)} aria-expanded={showMoreFilters} aria-label="More filters (shift, hide completed, reset)" className="col-span-2 lg:col-span-1 min-h-[40px] flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold bg-[var(--theme-card-secondary)] border-[var(--theme-border)] text-[var(--theme-text)] hover:bg-[var(--theme-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 cursor-pointer">
+            <button type="button" onClick={()=>setShowMoreFilters((v)=>!v)} aria-expanded={showMoreFilters} aria-label="More filters (shift, hide completed, reset)" className="col-span-2 sm:col-span-1 w-fit min-h-[36px] flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold bg-[var(--theme-card-secondary)] border-[var(--theme-border)] text-[var(--theme-text)] hover:bg-[var(--theme-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 cursor-pointer">
               <Filter className="w-3.5 h-3.5 text-amber-500 shrink-0" /> More filters <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showMoreFilters ? 'rotate-180' : ''}`} />
             </button>
           )}

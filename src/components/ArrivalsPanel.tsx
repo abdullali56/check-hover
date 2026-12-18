@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrivalArea, DxbRawFlight } from '../types/flight';
-import { compareFlightCountdown, getActualArrivalTime, getCountdownTierStyle, getFlightCountdown, getGateDisplay, getScheduledArrivalTime, getTerminalDisplay, parseDxbFlightDateTime, formatCustomCountdown, filterCompletedFlights, formatFlightStatusDisplay, getFlightGateConflict, sortFlightsByCountdown, cleanGateOrStand, isFlightEarly, getEarlyMinutes, formatFlightNumber } from '../utils/flightUtils';
+import { ArrivalArea, DxbRawFlight, ShiftType } from '../types/flight';
+import { compareFlightCountdown, getActualArrivalTime, getCountdownTierStyle, getFlightAfterShiftStatus, getFlightCountdown, getGateDisplay, getScheduledArrivalTime, getTerminalDisplay, parseDxbFlightDateTime, formatCustomCountdown, filterCompletedFlights, formatFlightStatusDisplay, getFlightGateConflict, sortFlightsByCountdown, cleanGateOrStand, isFlightEarly, getEarlyMinutes, formatFlightNumber } from '../utils/flightUtils';
 import { resolveArrivalMapping } from '../utils/standGateMapping';
 import { StandGateStore, useStandGateStore } from '../utils/standGateStore';
 import { EmptyOrUnavailable } from './EmptyOrUnavailable';
 import { FlightDetailsModal } from './FlightDetailsModal';
-import { PlaneLanding, ArrowUpDown, ChevronDown, MapPin, Edit3, PlusCircle, ExternalLink, Clock, Building2, AlertTriangle, Filter, Radio, Check, CheckSquare, Square } from 'lucide-react';
+import { PlaneLanding, ArrowUpDown, ChevronDown, MapPin, Edit3, PlusCircle, ExternalLink, Clock, Building2, AlertTriangle, Filter, Radio, Check, CheckSquare, Square, FileText, X } from 'lucide-react';
 import { getFlightPlacardHistory } from '../utils/placardHistoryUtils';
 import { SavedPlacardModal } from './placard/SavedPlacardModal';
 import { SavedArrangement } from '../types/placard';
@@ -17,6 +17,7 @@ import { useMobileFontScale } from '../utils/useMobileFontScale';
 import { useDXBTheme } from '../utils/themeSystem';
 import { UserPreferencesStore } from '../utils/userPreferencesStore';
 import { AoccFilterGrid } from './AoccFilterGrid';
+import { NotebookTextTool } from './floating/NotebookTextTool';
 
 interface ArrivalsPanelProps {
   flights: DxbRawFlight[];
@@ -27,6 +28,7 @@ interface ArrivalsPanelProps {
   onToggleHideArrived?: () => void;
   onQuickMap?: (stand?: string, gate?: string, direction?: 'Arrival' | 'Departure', flightNumber?: string) => void;
   isAoccOverview?: boolean;
+  shiftFilter?: ShiftType;
 }
 
 export type SelectableArrivalArea = ArrivalArea | 'Unmapped';
@@ -86,6 +88,7 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
   onToggleHideArrived,
   onQuickMap,
   isAoccOverview = false,
+  shiftFilter = 'CURRENT',
 }) => {
   const store = useStandGateStore();
   const { userId } = useDXBTheme();
@@ -95,6 +98,8 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
   const toggleOverviewFilters = () => setOverviewFiltersOpen((v)=>{ const n=!v; try { localStorage.setItem('dxb_aocc_arr_filters_open', n?'1':'0'); } catch {} return n; });
   const [sortField, setSortField] = useState<'countdown' | 'time' | 'flight' | 'status' | 'area'>('countdown');
   const [sortAsc, setSortAsc] = useState<boolean>(true);
+  const [notesOpen, setNotesOpen] = useState<boolean>(() => { try { const v = localStorage.getItem('dxb_arrivals_notes_open'); return v === null ? true : v === '1'; } catch { return true; } });
+  const toggleNotes = () => setNotesOpen((v) => { const n = !v; try { localStorage.setItem('dxb_arrivals_notes_open', n ? '1' : '0'); } catch {} return n; });
 
   // Multi-Area Selection State: empty array represents ALL areas visible
   const [selectedAreas, setSelectedAreas] = useState<SelectableArrivalArea[]>(() => {
@@ -373,6 +378,22 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
 
           {/* Header Actions */}
           <div className="flex items-center gap-3">
+            {!isAoccOverview && (
+              <button
+                type="button"
+                onClick={toggleNotes}
+                aria-pressed={notesOpen}
+                className={`min-h-[32px] px-2 py-1 text-xs font-semibold rounded border transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+                  notesOpen
+                    ? 'bg-amber-500/15 border-amber-500/40 text-amber-500 font-bold'
+                    : 'bg-[var(--theme-toolbar)] border-[var(--theme-border)] text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-hover)]'
+                }`}
+                title={notesOpen ? 'Hide Notebook.txt panel' : 'Show Notebook.txt panel'}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>{notesOpen ? 'Hide Notebook.txt' : 'Show Notebook.txt'}</span>
+              </button>
+            )}
             {onToggleHideArrived && (
               <button
                 onClick={onToggleHideArrived}
@@ -400,7 +421,7 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
           className="flex flex-col gap-2.5 pt-2 border-t text-xs border-[var(--theme-border)]"
         >
           {isAoccOverview && (
-            <button type="button" onClick={toggleOverviewFilters} aria-expanded={overviewFiltersOpen} aria-label="Arrival filters" className="min-h-[40px] w-full flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-xs text-[var(--theme-text)] hover:bg-emerald-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer">
+            <button type="button" onClick={toggleOverviewFilters} aria-expanded={overviewFiltersOpen} aria-label="Arrival filters" className="min-h-[36px] w-full sm:w-auto sm:self-start max-w-full flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-xs text-[var(--theme-text)] hover:bg-emerald-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer">
               <span>Arrival area: <strong>{selectedAreas.length===0 ? `All (${activeFlights.length})` : selectedAreas.join(', ')}</strong> · Status: <strong>{selectedStatuses.length===0 ? `All (${activeFlights.length})` : selectedStatuses.join(', ')}</strong></span>
               <span className="font-semibold text-emerald-600 shrink-0">{overviewFiltersOpen ? 'Hide filters ⌃' : 'Change filters ⌄'}</span>
             </button>
@@ -768,6 +789,8 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
         </div>
       </div>
 
+      <div className={isAoccOverview ? 'flex flex-col flex-1 min-h-0 min-w-0' : 'flex flex-col lg:flex-row flex-1 min-h-0 min-w-0'}>
+        <div className="flex-1 min-w-0 flex flex-col min-h-0">
       {/* DESKTOP / TABLET: High-Density Operations Table (Hidden on small mobile) */}
       <div className={`hidden sm:block overflow-x-auto flex-1 scrollbar-thin ${isAoccOverview ? 'max-h-[62vh] overflow-y-auto' : ''}`}>
         <table
@@ -781,11 +804,14 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
             <tr className="border-b text-[11px] uppercase tracking-wider font-semibold font-mono border-[var(--theme-border)] bg-[var(--theme-toolbar)] text-[var(--theme-text-secondary)]">
               <th
                 onClick={() => toggleSort('flight')}
-                className="py-2 px-2.5 cursor-pointer hover:text-amber-500 transition-colors w-[115px]"
+                className="py-2 px-2.5 cursor-pointer hover:text-amber-500 transition-colors w-[125px]"
               >
                 <div className="flex items-center gap-1">
-                  Flight / Airline
-                  <ArrowUpDown className="w-3 h-3 text-[var(--theme-text-secondary)]" />
+                  <span className="flex flex-col leading-tight whitespace-nowrap">
+                    <span>Flight</span>
+                    <span>Airline</span>
+                  </span>
+                  <ArrowUpDown className="w-3 h-3 shrink-0 text-[var(--theme-text-secondary)]" />
                 </div>
               </th>
               <th
@@ -858,7 +884,7 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
               return (
                 <React.Fragment key={`${flight.aodbUniqueField || flight.flightNumber || 'arr'}-${idx}`}>
                   <tr
-                    onClick={() => setSelectedFlight(flight)}
+                    onClick={() => { setSelectedFlight(flight); }}
                     className={`transition-colors group cursor-pointer ${
                       isImminent
                         ? 'bg-amber-500/10 hover:bg-amber-500/15 border-l-2 border-l-amber-500'
@@ -954,6 +980,21 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
                             <span>{countdownText}</span>
                           </span>
                         </div>
+                        {(() => {
+                          const afterShift = getFlightAfterShiftStatus(flight, shiftFilter);
+                          if (!afterShift.isAfterShift) return null;
+                          return (
+                            <div className="mt-0.5">
+                              <span
+                                title={afterShift.message}
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border border-amber-500/40 bg-amber-500/15 text-amber-500 whitespace-nowrap"
+                              >
+                                <Clock className="w-2.5 h-2.5 shrink-0" />
+                                <span>Arrives after {afterShift.boundaryClock}</span>
+                              </span>
+                            </div>
+                          );
+                        })()}
                       </div>
                     </td>
 
@@ -1091,7 +1132,7 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
           return (
             <div
               key={`${flight.aodbUniqueField || flight.flightNumber || 'marr'}-${idx}`}
-              onClick={() => setSelectedFlight(flight)}
+              onClick={() => { setSelectedFlight(flight); }}
               className={`flight-card-container flight-card-item flight-feed-interactive rounded-xl border border-[var(--theme-border)] shadow-lg transition-all duration-200 ease-in-out hover:scale-105 cursor-pointer ${
                 fontScale === 'sm'
                   ? 'p-2.5 space-y-1.5'
@@ -1384,6 +1425,36 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
           </button>
         </div>
       )}
+
+        </div>
+        {!isAoccOverview && notesOpen && (
+          <aside className="w-full lg:w-[420px] xl:w-[500px] shrink-0 border-t lg:border-t-0 lg:border-l border-[var(--theme-border)] bg-[var(--theme-card)] max-h-[65vh] lg:max-h-[72vh] overflow-hidden flex flex-col">
+            <div className="px-3 py-2 border-b border-[var(--theme-border)] bg-[var(--theme-header-bg)] flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-md bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-500 shrink-0">
+                  <FileText className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold font-mono text-[var(--theme-text)] leading-tight">Notebook.txt</div>
+                  <div className="text-[10px] font-mono text-[var(--theme-text-secondary)] truncate">Write and save plain text notes</div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={toggleNotes}
+                className="p-1.5 rounded-md text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-hover)] border border-[var(--theme-border)] shrink-0"
+                title="Hide Notebook.txt"
+                aria-label="Hide Notebook.txt"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 flex flex-col">
+              <NotebookTextTool />
+            </div>
+          </aside>
+        )}
+      </div>
 
       {/* Flight Details Full Inspector Modal */}
       <FlightDetailsModal

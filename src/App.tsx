@@ -7,7 +7,7 @@ import React, { useCallback, useEffect, useMemo, useState, useRef, Suspense } fr
 import { AirlineFilter, DayFilter, DxbRawFlight, LiveFeedResponse, ShiftType, TerminalFilter, ViewTab } from './types/flight';
 import { lazyWithRetry, ScopedToolErrorBoundary } from './utils/lazyWithRetry';
 import { FloatingWindowState } from './types/placard';
-import { deriveConnectionAlerts, filterByAirline, filterByDay, filterByShift, filterByTerminal, filterCompletedFlights, getCurrentDxbShift, isCompletedFlight, searchFlights, sortFlightsByCountdown, sortFlightsByScheduledTime } from './utils/flightUtils';
+import { deriveConnectionAlerts, filterByAirline, filterByDay, filterByShift, filterByTerminal, filterCompletedFlights, getAuthoritativeDxbNow, getCurrentDxbShift, getShiftWindow, isCompletedFlight, parseFlightScheduledDxb, searchFlights, sortFlightsByCountdown, sortFlightsByScheduledTime } from './utils/flightUtils';
 import { useStandGateStore, StandGateStore } from './utils/standGateStore';
 import { useChatSocket } from './utils/useChatSocket';
 import { Header } from './components/Header';
@@ -22,13 +22,12 @@ import { FloatingWindowManager, useFloatingWorkspace } from './components/floati
 import {
   PAGING_PLACARD_TOOL_ID,
   ACTION_PLAN_TOOL_ID,
-  ITT_BUS_TOOL_ID,
   DXB_OPS_DEVELOPER_TOOL_ID,
   OPERATIONS_FOLLOW_UP_TOOL_ID,
-  ITT_BUS_TEAMS_CONVERTER_TOOL_ID,
   DESIGN_MD_STUDIO_TOOL_ID,
   GOOGLE_EXCEL_TOOL_ID,
   NOTEBOOK_TEXT_TOOL_ID,
+  ITT_BUS_TOOL_ID,
 } from './components/floating/ToolRegistry';
 import { FloatingToolsDock } from './components/floating/FloatingToolsMenu';
 import { setGlobalLiveFlights, getGlobalLiveFlights, useGlobalLiveFlights, setPlacardPrefillFlight, setConnectionStatus, triggerAutoRecovery, setDisplayedDepartureFlights } from './utils/liveFlightsStore';
@@ -40,13 +39,12 @@ import { useUserPreferences } from './utils/userPreferencesStore';
 
 import { DxbOpsDeveloperService } from './services/dxbOpsDeveloperService';
 import { FlightRoutingService } from './services/FlightRoutingService';
-import { ECCOperationsService } from './services/eccOperationsService';
+import { ECCOperationsService, normalizeFlightNumber } from './services/eccOperationsService';
 
 import { PagingPlacardTool } from './components/placard/PagingPlacardTool';
 
 const ChatView = lazyWithRetry(() => import('./components/ChatView').then((m) => ({ default: m.ChatView })));
 const ChatDrawer = lazyWithRetry(() => import('./components/ChatDrawer').then((m) => ({ default: m.ChatDrawer })));
-const IttBusTeamsConverterTool = lazyWithRetry(() => import('./components/floating/IttBusTeamsConverterTool').then((m) => ({ default: m.IttBusTeamsConverterTool })));
 const GoogleExcelTool = lazyWithRetry(() => import('./components/floating/GoogleExcelTool').then((m) => ({ default: m.GoogleExcelTool })));
 const NotebookTextTool = lazyWithRetry(() => import('./components/floating/NotebookTextTool').then((m) => ({ default: m.NotebookTextTool })));
 const SettingsPanel = lazyWithRetry(() => import('./components/SettingsPanel').then((m) => ({ default: m.SettingsPanel })));
@@ -55,6 +53,7 @@ const FlightDetailsModal = lazyWithRetry(() => import('./components/FlightDetail
 const DxbOpsDeveloperCenter = lazyWithRetry(() => import('./components/diagnostics/DxbOpsDeveloperCenter').then((m) => ({ default: m.DxbOpsDeveloperCenter })));
 const OperationsFollowUpCenter = lazyWithRetry(() => import('./components/operations/OperationsFollowUpCenter').then((m) => ({ default: m.OperationsFollowUpCenter })));
 const DesignMdStudio = lazyWithRetry(() => import('./components/design/DesignMdStudio').then((m) => ({ default: m.DesignMdStudio })));
+const IttBusOperationsScreen = lazyWithRetry(() => import('./components/ittbus/IttBusOperationsScreen').then((m) => ({ default: m.default })));
 
 function AppWorkspaceContent() {
   const { openTool } = useFloatingWorkspace();
@@ -356,17 +355,55 @@ function AppWorkspaceContent() {
 
   const isSearching = !!searchQuery.trim();
 
+  // Action Plan flights (arrivals and departures) shown even after the current shift boundary.
+  const afterShiftPlanFlights = useMemo(() => {
+    const rawShiftFilter = String(
+      Array.isArray(shiftFilter) ? shiftFilter[0] : shiftFilter || 'CURRENT'
+    ).toUpperCase();
+    if (rawShiftFilter === 'ALL') return [];
+    const shiftWindow = getShiftWindow(shiftFilter);
+    const nextWindow = getShiftWindow('CURRENT', shiftWindow.endMs + 60000);
+    const dxbNow = getAuthoritativeDxbNow();
+    const inboundPlanFlights = new Set<string>();
+    const outboundPlanFlights = new Set<string>();
+    for (const plan of ECCOperationsService.getActionPlans()) {
+      if (plan.inboundFlight) inboundPlanFlights.add(normalizeFlightNumber(plan.inboundFlight));
+      if (plan.outboundFlight) outboundPlanFlights.add(normalizeFlightNumber(plan.outboundFlight));
+    }
+    const pre = filterByTerminal(filterByAirline(allFlights, airlineFilter), terminalFilter);
+    return pre.filter((f) => {
+      const isDeparture = f.arrivalDepartureFlag === 'D' || f.aviation === 'departure';
+      const planKeys = isDeparture ? outboundPlanFlights : inboundPlanFlights;
+      if (!planKeys.has(normalizeFlightNumber(f.flightNumber))) return false;
+      const scheduledMs = parseFlightScheduledDxb(f, { year: dxbNow.year, month: dxbNow.month });
+      return (
+        scheduledMs !== null &&
+        scheduledMs >= shiftWindow.endMs &&
+        scheduledMs < nextWindow.endMs
+      );
+    });
+  }, [allFlights, airlineFilter, terminalFilter, shiftFilter]);
+
   // Base filtered dataset before hideCompleted
   const baseFilteredFlights = useMemo(() => {
     let result = allFlights;
     result = filterByAirline(result, airlineFilter);
     result = filterByTerminal(result, terminalFilter);
-    result = filterByShift(result, shiftFilter);
+    const shiftFiltered = filterByShift(result, shiftFilter);
+    if (afterShiftPlanFlights.length > 0) {
+      const inShiftIds = new Set(shiftFiltered.map((f) => f.aodbUniqueField));
+      result = [
+        ...shiftFiltered,
+        ...afterShiftPlanFlights.filter((f) => !inShiftIds.has(f.aodbUniqueField)),
+      ];
+    } else {
+      result = shiftFiltered;
+    }
     if (isSearching) {
       result = searchFlights(result, searchQuery);
     }
     return result;
-  }, [allFlights, airlineFilter, terminalFilter, shiftFilter, searchQuery, isSearching]);
+  }, [allFlights, airlineFilter, terminalFilter, shiftFilter, afterShiftPlanFlights, searchQuery, isSearching]);
 
   // Count of completed (arrived + departed + overdue > threshold) flights matching active shift and filters
   const completedHiddenCount = useMemo(() => {
@@ -479,7 +516,7 @@ function AppWorkspaceContent() {
           onSearchChange={setSearchQuery}
           counts={counts}
           totalUnfilteredCount={allFlights.length}
-          compact={activeTab === 'all'}
+          compact
         />
       )}
 
@@ -505,7 +542,7 @@ function AppWorkspaceContent() {
               updatedBy={chat.aoccBroadcast?.updatedBy}
               onTransmitBroadcast={chat.transmitAoccBroadcast}
               onOpenSettings={() => setActiveTab('settings')}
-              compact={activeTab === 'all'}
+              compact={true}
             />
           </div>
         )}
@@ -556,6 +593,7 @@ function AppWorkspaceContent() {
                       onToggleHideArrived={() => setHideCompleted((prev) => !prev)}
                       onQuickMap={handleOpenQuickMap}
                       isAoccOverview={true}
+                      shiftFilter={shiftFilter}
                     />
                   </div>
                 )}
@@ -572,6 +610,7 @@ function AppWorkspaceContent() {
                       onToggleHideDeparted={() => setHideCompleted((prev) => !prev)}
                       onQuickMap={handleOpenQuickMap}
                       isAoccOverview={true}
+                      shiftFilter={shiftFilter}
                     />
                   </div>
                 )}
@@ -615,6 +654,7 @@ function AppWorkspaceContent() {
                   onToggleHideArrived={() => setHideCompleted((prev) => !prev)}
                   onQuickMap={handleOpenQuickMap}
                   isAoccOverview={false}
+                  shiftFilter={shiftFilter}
                 />
               </div>
             )}
@@ -630,6 +670,7 @@ function AppWorkspaceContent() {
                   onToggleHideDeparted={() => setHideCompleted((prev) => !prev)}
                   onQuickMap={handleOpenQuickMap}
                   isAoccOverview={false}
+                  shiftFilter={shiftFilter}
                 />
               </div>
             )}
@@ -641,6 +682,8 @@ function AppWorkspaceContent() {
                   feedUnavailable={!!feedError && allFlights.length === 0}
                   onRetry={() => fetchLiveFlights(true)}
                   onQuickMap={handleOpenQuickMap}
+                  afterShiftFlights={afterShiftPlanFlights}
+                  shiftFilter={shiftFilter}
                 />
               </div>
             )}
@@ -1112,18 +1155,6 @@ export default function App() {
               />
             );
           }
-          if (toolId === ITT_BUS_TEAMS_CONVERTER_TOOL_ID || toolId === ITT_BUS_TOOL_ID) {
-            return wrapSuspense(
-              <IttBusTeamsConverterTool
-                onClose={onClose}
-                isFloatingWindow={true}
-                windowId={windowId}
-                registerUnsavedChecker={registerUnsavedChecker}
-                unregisterUnsavedChecker={unregisterUnsavedChecker}
-              />,
-              'ITT Bus to Teams Converter'
-            );
-          }
           if (toolId === DESIGN_MD_STUDIO_TOOL_ID) {
             return wrapSuspense(
               <DesignMdStudio
@@ -1152,6 +1183,11 @@ export default function App() {
                 registerUnsavedChecker={registerUnsavedChecker}
                 unregisterUnsavedChecker={unregisterUnsavedChecker}
               />
+            );
+          }
+          if (toolId === ITT_BUS_TOOL_ID) {
+            return wrapSuspense(
+              <IttBusOperationsScreen />
             );
           }
           return null;

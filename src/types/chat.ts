@@ -13,6 +13,7 @@ export interface ChatUser {
   joinedAt: number;
   lastActive: number;
   hasJoined?: boolean;
+  shift?: string;
   preferences?: UserPreferences;
 }
 
@@ -26,6 +27,7 @@ export interface ChatChannel {
   icon: string;
   isUrgent?: boolean;
   isPrivate?: boolean;
+  shift?: string;
   dmUser?: ChatUser;
 }
 
@@ -38,6 +40,7 @@ export interface ChatMessage {
   userStation: string;
   userColor: string;
   userStatus: UserStatus;
+  userShift?: string;
   text: string;
   urgent?: boolean;
   flightTag?: string;

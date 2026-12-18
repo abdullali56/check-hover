@@ -426,6 +426,59 @@ EK0925 CAI S2055 F03 Y10`;
   assert('Test 20g: Action Plan Teams message total PAX invariant holds (11 + 6 = 17)', apTeamsSummary.isInvariantValid && apTeamsSummary.totalPax === 17);
   assert('Test 20h: Teams output includes formatted rows for selected Action Plan flights', apTeamsSummary.teamsMessage.includes('A14 | EK0384 BKK/HKG | 21:20 | F1 J2 Y8') && apTeamsSummary.teamsMessage.includes('C08 | EK0925 CAI | 22:05 | Y6'));
 
+  // =========================================================================
+  // TEST 21: Released / Arrived movement (A <-> C) + B/Echo exclusion
+  // =========================================================================
+  const mvBase = { ...t1Res.records[0] };
+  const mvReleased = IttTeamsMessageFormatter.formatFlightRow({
+    ...mvBase,
+    movementStatus: 'RELEASED',
+    releasedAt: '18:26',
+    routeFrom: 'A',
+    routeTo: 'C',
+  });
+  assert('Test 21a: Released row appends A→C Released time', mvReleased.includes('| A→C Released 18:26'));
+  const mvArrived = IttTeamsMessageFormatter.formatFlightRow({
+    ...mvBase,
+    movementStatus: 'ARRIVED',
+    releasedAt: '18:26',
+    arrivedAt: '18:41',
+    routeFrom: 'A',
+    routeTo: 'C',
+  });
+  assert('Test 21b: Arrived row appends Released + Arrived times', mvArrived.includes('A→C Released 18:26 Arrived 18:41'));
+  const mvNone = IttTeamsMessageFormatter.formatFlightRow({ ...mvBase, movementStatus: 'WAITING', routeFrom: 'C', routeTo: 'A' });
+  assert('Test 21c: Waiting row has no movement suffix (byte-identical)', !mvNone.includes('Released') && !mvNone.includes('→'));
+  const mvReverse = IttTeamsMessageFormatter.formatFlightRow({
+    ...mvBase,
+    movementStatus: 'RELEASED',
+    releasedAt: '19:05',
+    routeFrom: 'C',
+    routeTo: 'A',
+  });
+  assert('Test 21d: C→A Released row shows C→A route', mvReverse.includes('| C→A Released 19:05'));
+  const mvDefault = IttTeamsMessageFormatter.formatFlightRow({
+    ...mvBase,
+    movementStatus: 'RELEASED',
+    releasedAt: '20:15',
+    routeFrom: undefined,
+    routeTo: undefined,
+  });
+  assert(
+    'Test 21g: no saved route defaults to A→C, not C→A',
+    mvDefault.includes('| A→C Released 20:15') && !mvDefault.includes('C→A Released 20:15')
+  );
+
+  const exclFixture = `EK0804 18NOV DXB F03 2115/2139 PAX 330
+-------------------------------------------------------------
+EK0925 CAI S2055 A01 Y3
+EK0384 BKK S2100 C08 Y8
+EK0500 DXB S2200 B05 Y5`;
+  const exclRes = IttMacsParser.parseMacsReport(exclFixture);
+  const allBus = IttAreaAssignmentService.filterRecordsForArea(exclRes.records, 'ALL');
+  assert('Test 21e: B-gate flight is excluded from ALL bus totals', allBus.every((r) => IttAreaAssignmentService.isBusGateArea(r.gateArea)));
+  assert('Test 21f: B-gate flight still counted for the excluded note', exclRes.bGateCount >= 1);
+
   console.log(`=== [END] ALL TESTS: ${passed} PASSED, ${failed} FAILED ===`);
   if (failed > 0) {
     throw new Error(`${failed} ITT Converter tests failed!`);

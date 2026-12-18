@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ChatMessage, ChatUser, UserStatus } from '../types/chat';
 import { useAvailableDirectories } from '../utils/rolesAndStations';
 import { useDXBTheme } from '../utils/themeSystem';
+import { DEFAULT_OPERATIONAL_SHIFT, OPERATIONAL_SHIFTS, normalizeOperationalShift } from '../utils/shiftDirectory';
 import {
   X,
   User,
@@ -91,6 +92,7 @@ export const ChatOptionsModal: React.FC<ChatOptionsModalProps> = ({
 
   const [color, setColor] = useState(currentUser?.color || '#10b981');
   const [status, setStatus] = useState<UserStatus>(currentUser?.status || 'online');
+  const [shift, setShift] = useState<string>(normalizeOperationalShift(currentUser?.shift) || DEFAULT_OPERATIONAL_SHIFT);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   useEffect(() => {
@@ -101,6 +103,7 @@ export const ChatOptionsModal: React.FC<ChatOptionsModalProps> = ({
       setStation(currentUser.station || availableStations[0] || 'Terminal 3 Concourse A');
       setColor(currentUser.color || '#10b981');
       setStatus(currentUser.status || 'online');
+      setShift(normalizeOperationalShift(currentUser.shift) || DEFAULT_OPERATIONAL_SHIFT);
     }
   }, [
     isOpen,
@@ -109,6 +112,7 @@ export const ChatOptionsModal: React.FC<ChatOptionsModalProps> = ({
     currentUser?.station,
     currentUser?.color,
     currentUser?.status,
+    currentUser?.shift,
     availableRoles[0],
     availableStations[0],
   ]);
@@ -128,6 +132,7 @@ export const ChatOptionsModal: React.FC<ChatOptionsModalProps> = ({
       station: finalStation,
       color,
       status,
+      shift: normalizeOperationalShift(shift) || DEFAULT_OPERATIONAL_SHIFT,
     });
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 2000);
@@ -304,6 +309,32 @@ export const ChatOptionsModal: React.FC<ChatOptionsModalProps> = ({
                       ))}
                     </select>
                   )}
+                </div>
+              </div>
+
+              {/* Shift Team */}
+              <div>
+                <label className="block text-[11px] font-mono text-[var(--theme-text-secondary)] mb-1.5">
+                  Shift Team
+                </label>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {OPERATIONAL_SHIFTS.map((sh) => {
+                    const isSelected = shift === sh.id;
+                    return (
+                      <button
+                        key={sh.id}
+                        type="button"
+                        onClick={() => setShift(sh.id)}
+                        className={`py-1.5 rounded-lg border text-[11px] font-mono font-bold transition-all ${
+                          isSelected
+                            ? `${sh.badgeClass} shadow-sm`
+                            : 'bg-[var(--theme-bg)] border-[var(--theme-border)] text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)]'
+                        }`}
+                      >
+                        {sh.id}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 

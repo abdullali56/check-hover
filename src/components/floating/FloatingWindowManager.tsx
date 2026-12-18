@@ -8,8 +8,6 @@ import { FloatingWindowState, ToolDefinition } from '../../types/placard';
 import {
   ToolRegistry,
   PAGING_PLACARD_TOOL_ID,
-  ITT_BUS_TOOL_ID,
-  ITT_BUS_TEAMS_CONVERTER_TOOL_ID,
 } from './ToolRegistry';
 import { FloatingToolWindow } from './FloatingToolWindow';
 import { MinimizedToolTray } from './MinimizedToolTray';
@@ -90,10 +88,7 @@ export const FloatingWindowManager: React.FC<FloatingWindowManagerProps> = ({
   }, []);
 
   const openTool = useCallback((requestedToolId: string) => {
-    const toolId =
-      requestedToolId === ITT_BUS_TOOL_ID
-        ? ITT_BUS_TEAMS_CONVERTER_TOOL_ID
-        : requestedToolId;
+    const toolId = requestedToolId;
     const toolDef = ToolRegistry.getTool(toolId);
     if (!toolDef || !toolDef.enabled) return;
 
@@ -103,10 +98,16 @@ export const FloatingWindowManager: React.FC<FloatingWindowManagerProps> = ({
 
       const existing = prev.find((w) => w.toolId === toolId);
       if (existing) {
-        // Prevent duplicate instances: restore existing, bring to front, keep form data, filters, position, size!
+        // Prevent duplicate instances: restore existing, bring to front, keep form data, filters, position.
+        // Clamp size to the tool's minimums (and current screen) so a window opened on a narrow
+        // viewport does not stay cramped when restored on a wider one.
+        const screenW = typeof window !== 'undefined' ? window.innerWidth : 1200;
+        const screenH = typeof window !== 'undefined' ? window.innerHeight : 800;
+        const clampedW = Math.min(Math.max(existing.width, toolDef.minWidth), Math.max(toolDef.minWidth, screenW - 40));
+        const clampedH = Math.min(Math.max(existing.height, toolDef.minHeight), Math.max(toolDef.minHeight, screenH - 80));
         return prev.map((w) =>
           w.id === existing.id
-            ? { ...w, isMinimized: false, zIndex: nextZ }
+            ? { ...w, isMinimized: false, zIndex: nextZ, width: clampedW, height: clampedH }
             : w
         );
       }

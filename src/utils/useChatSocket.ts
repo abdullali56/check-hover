@@ -16,6 +16,8 @@ import { updateGlobalFlightStandGate } from './liveFlightsStore';
 import { UserPreferencesStore, useUserPreferences } from './userPreferencesStore';
 import { FlightRoutingService } from '../services/FlightRoutingService';
 import { ECCOperationsService } from '../services/eccOperationsService';
+import { IttBusMovementStore } from './ittBusMovementStore';
+import { IttBusTripStore } from './ittBusTripStore';
 
 export function getDmChannelId(id1: string, id2: string): string {
   const sorted = [id1, id2].sort();
@@ -202,6 +204,8 @@ export function useChatSocket() {
 
       ws.onopen = () => {
         setIsConnected(true);
+        IttBusMovementStore.setConnected(true);
+        IttBusTripStore.setConnected(true);
         const persistentId = getOrCreateClientId();
         const profile = currentUserRef.current;
 
@@ -281,6 +285,12 @@ export function useChatSocket() {
               if (payload.standGateMappings) {
                 StandGateStore.applyServerMappings(payload.standGateMappings);
               }
+              if (Array.isArray(payload.ittBusMovements)) {
+                IttBusMovementStore.applySnapshot(payload.ittBusMovements, payload.ittBusSnapshotVersion);
+              }
+              if (Array.isArray(payload.ittBusTrips)) {
+                IttBusTripStore.applySnapshot(payload.ittBusTrips, payload.ittBusTripsSnapshotVersion);
+              }
               break;
             }
 
@@ -341,6 +351,22 @@ export function useChatSocket() {
             case 'stand_gate_mappings:update': {
               if (payload) {
                 StandGateStore.applyServerMappings(payload);
+              }
+              break;
+            }
+
+            case 'itt_bus:movement_update': {
+              if (payload) {
+                if (Array.isArray(payload.movements)) {
+                  IttBusMovementStore.applySnapshot(payload.movements, payload.snapshotVersion);
+                } else if (payload.movement) {
+                  IttBusMovementStore.applyUpdate([payload.movement]);
+                }
+                if (Array.isArray(payload.trips)) {
+                  IttBusTripStore.applySnapshot(payload.trips, payload.collectionVersion ?? payload.ittBusTripsSnapshotVersion);
+                } else if (payload.trip) {
+                  IttBusTripStore.applyUpdate([payload.trip]);
+                }
               }
               break;
             }
@@ -513,6 +539,8 @@ export function useChatSocket() {
 
       ws.onclose = () => {
         setIsConnected(false);
+        IttBusMovementStore.setConnected(false);
+        IttBusTripStore.setConnected(false);
         socketRef.current = null;
         // Clean auto-reconnect without triggering state cascades
         clearTimeout(reconnectTimeoutRef.current);
@@ -639,6 +667,12 @@ export function useChatSocket() {
           if (data.standGateMappings) {
             StandGateStore.applyServerMappings(data.standGateMappings);
           }
+          if (Array.isArray(data.ittBusMovements)) {
+            IttBusMovementStore.applySnapshot(data.ittBusMovements, data.ittBusSnapshotVersion);
+          }
+          if (Array.isArray(data.ittBusTrips)) {
+            IttBusTripStore.applySnapshot(data.ittBusTrips, data.ittBusTripsSnapshotVersion);
+          }
           if (receivedBroadcast) return;
         }
       } catch {
@@ -683,9 +717,11 @@ export function useChatSocket() {
       station: string;
       status: UserStatus;
       color: string;
+      shift?: string;
     }) => {
       const userId = profile.id?.trim() || resolveUserIdForOperatorName(profile.name);
       const userPrefs = UserPreferencesStore.setActiveUser(userId);
+      const shift = String(profile.shift || currentUserRef.current?.shift || '').trim().toUpperCase() || undefined;
       const updated: ChatUser = {
         id: userId,
         name: profile.name.trim(),
@@ -696,10 +732,14 @@ export function useChatSocket() {
         joinedAt: currentUserRef.current?.joinedAt || Date.now(),
         lastActive: Date.now(),
         hasJoined: true,
+        shift,
         preferences: userPrefs,
       };
 
       setCurrentUser(updated);
+      if (shift) {
+        setCurrentChannel(`shift-${shift}`);
+      }
       try {
         localStorage.setItem(LOCAL_STORAGE_USER_KEY, JSON.stringify(stripUserPreferences(updated)));
       } catch {
@@ -814,6 +854,7 @@ export function useChatSocket() {
           joinedAt: Date.now(),
           lastActive: Date.now(),
           hasJoined: true,
+          shift: me?.shift,
           preferences: userPrefs,
         };
         setCurrentUser(me);
@@ -950,6 +991,7 @@ export function useChatSocket() {
         userStation: user?.station || 'Terminal 3 Concourse A',
         userColor: user?.color || '#10b981',
         userStatus: user?.status || 'online',
+        userShift: user?.shift,
         text: text.trim(),
         urgent: options?.urgent || false,
         flightTag: options?.flightTag,

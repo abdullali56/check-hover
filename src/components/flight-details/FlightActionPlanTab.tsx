@@ -16,6 +16,7 @@ import {
   buildPlacardArrangementFromActionPlan,
   selectFlightActionPlanRecords,
 } from '../../utils/flightActionPlanSelector';
+import { getFlightAfterShiftStatus } from '../../utils/flightUtils';
 import { useDXBTheme } from '../../utils/themeSystem';
 import { useMobileFontScale } from '../../utils/useMobileFontScale';
 import { MobileFontScaleControl } from '../MobileFontScaleControl';
@@ -62,6 +63,11 @@ export const FlightActionPlanTab: React.FC<FlightActionPlanTabProps> = ({
   const result = useMemo(
     () => precomputedResult || selectFlightActionPlanRecords(flight, allFlights, nowMs),
     [precomputedResult, flight, allFlights, storeRevision, nowMs]
+  );
+
+  const afterShiftNotice = useMemo(
+    () => getFlightAfterShiftStatus(flight, 'CURRENT'),
+    [flight, nowMs]
   );
 
   // Group all matched connections by canonical inbound flight + operational date
@@ -170,6 +176,25 @@ export const FlightActionPlanTab: React.FC<FlightActionPlanTabProps> = ({
       <div role="status" aria-live="polite" className="sr-only">
         {politeAnnouncement}
       </div>
+
+      {afterShiftNotice.isAfterShift && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 flex items-start gap-2.5 text-amber-500 font-mono text-xs print:hidden"
+        >
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-500" />
+          <div className="min-w-0 space-y-0.5">
+            <div className="font-bold uppercase">
+              {flight.arrivalDepartureFlag === 'A' || flight.aviation === 'arrival'
+                ? `ARRIVES AFTER ${afterShiftNotice.boundaryClock}`
+                : `DEPARTS AFTER ${afterShiftNotice.boundaryClock}`}
+            </div>
+            <div className="text-[11px] text-[var(--theme-text)]">
+              {afterShiftNotice.message} Action Plan information is still shown for this flight.
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Action Plan Tab Header */}
       <div className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-card)] p-4 flex flex-wrap items-center justify-between gap-3">

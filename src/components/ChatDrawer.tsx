@@ -4,6 +4,8 @@ import { CHAT_CHANNELS } from '../utils/useChatSocket';
 import { WhosOnlinePanel } from './WhosOnlinePanel';
 import { OperatorJoinGate } from './OperatorJoinGate';
 import { OperatorQrSyncModal } from './OperatorQrSyncModal';
+import { OperatorProfileModal } from './OperatorProfileModal';
+import { OPERATIONAL_SHIFTS, normalizeOperationalShift } from '../utils/shiftDirectory';
 import { useDXBTheme } from '../utils/themeSystem';
 import {
   MessageSquare,
@@ -23,6 +25,7 @@ import {
   Tag,
   Plus,
   Lock,
+  UserCircle2,
 } from 'lucide-react';
 
 interface ChatDrawerProps {
@@ -41,6 +44,7 @@ interface ChatDrawerProps {
     station: string;
     status: UserStatus;
     color: string;
+    shift?: string;
   }) => void;
   onLogout?: () => void;
   unreadCount: number;
@@ -99,6 +103,7 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
   const [standTag, setStandTag] = useState('');
   const [gateTag, setGateTag] = useState('');
   const [showTagInputs, setShowTagInputs] = useState(false);
+  const [profileUser, setProfileUser] = useState<ChatUser | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   // Screen width detection for mobile handling
@@ -222,7 +227,20 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
         isUrgent: false,
         isPrivate: true,
       }
-    : CHAT_CHANNELS.find((c) => c.id === currentChannel) || CHAT_CHANNELS[0];
+    : (() => {
+        const shiftChannel = OPERATIONAL_SHIFTS.find((s) => s.channelId === currentChannel);
+        if (shiftChannel) {
+          return {
+            id: shiftChannel.channelId,
+            name: `Shift ${shiftChannel.id}`,
+            description: shiftChannel.description,
+            icon: 'Radio',
+            isUrgent: false,
+            isPrivate: false,
+          };
+        }
+        return CHAT_CHANNELS.find((c) => c.id === currentChannel) || CHAT_CHANNELS[0];
+      })();
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
@@ -342,6 +360,18 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
                   <span className="hidden sm:inline text-[10px]">QR Sync</span>
                 </button>
 
+                {/* Profile & Outlook Details */}
+                {hasJoined && currentUser && (
+                  <button
+                    type="button"
+                    onClick={() => setProfileUser(currentUser)}
+                    className="p-1.5 text-[var(--theme-text-secondary)] hover:text-sky-400 rounded-lg hover:bg-[var(--theme-card-secondary)] transition-colors"
+                    title="View My Profile & Outlook Details"
+                  >
+                    <UserCircle2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+
                 {/* Preset Toggle (Desktop Only) */}
                 {!isMobile && (
                   <button
@@ -420,6 +450,13 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
                     onChange={(e) => onSelectChannel(e.target.value as ChatChannelId)}
                     className="bg-[var(--theme-bg)] border border-[var(--theme-border)] rounded px-1.5 py-0.5 text-[10px] text-amber-300 font-mono focus:outline-none max-w-[130px] sm:max-w-[170px] truncate"
                   >
+                    <optgroup label="Shift Teams">
+                      {OPERATIONAL_SHIFTS.map((sh) => (
+                        <option key={sh.channelId} value={sh.channelId}>
+                          {sh.id} Team Chat
+                        </option>
+                      ))}
+                    </optgroup>
                     <optgroup label="Operational Channels">
                       {CHAT_CHANNELS.map((c) => (
                         <option key={c.id} value={c.id}>
@@ -475,6 +512,7 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
                     users={users}
                     currentUser={currentUser}
                     onStatusChange={onStatusChange}
+                    onShowProfile={(user) => setProfileUser(user)}
                     onStartPrivateChat={(user) => {
                       if (startPrivateChat) {
                         startPrivateChat(user);
@@ -694,6 +732,13 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
         currentUser={currentUser}
         onSyncProfile={(prof) => onJoin(prof)}
         initialMode="scan"
+      />
+
+      {/* Operator Profile & Microsoft Outlook Modal */}
+      <OperatorProfileModal
+        user={profileUser}
+        currentUser={currentUser}
+        onClose={() => setProfileUser(null)}
       />
     </>
   );

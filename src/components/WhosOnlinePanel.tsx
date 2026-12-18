@@ -1,7 +1,8 @@
 import React from 'react';
 import { ChatUser, UserStatus } from '../types/chat';
-import { Users, Radio, Shield, MapPin, Circle, AtSign, Lock, MessageSquare } from 'lucide-react';
+import { Users, Radio, Shield, MapPin, Circle, AtSign, Lock, MessageSquare, UserCircle2 } from 'lucide-react';
 import { useDXBTheme } from '../utils/themeSystem';
+import { OPERATIONAL_SHIFTS, getOperationalShift, normalizeOperationalShift } from '../utils/shiftDirectory';
 
 interface WhosOnlinePanelProps {
   users: ChatUser[];
@@ -9,8 +10,11 @@ interface WhosOnlinePanelProps {
   onMentionUser?: (userName: string) => void;
   onStartPrivateChat?: (user: ChatUser) => void;
   onStatusChange?: (status: UserStatus) => void;
+  onShowProfile?: (user: ChatUser) => void;
   className?: string;
 }
+
+const PAGE_SIZE = 40;
 
 const STATUS_CONFIG: Record<UserStatus, { label: string; dot: string; bg: string; border: string; colorHex: string; textHex: string }> = {
   online: {
@@ -53,11 +57,14 @@ export const WhosOnlinePanel: React.FC<WhosOnlinePanelProps> = ({
   onMentionUser,
   onStartPrivateChat,
   onStatusChange,
+  onShowProfile,
   className = '',
 }) => {
   useDXBTheme();
   const [locationFilter, setLocationFilter] = React.useState<string>('ALL');
   const [searchQuery, setSearchQuery] = React.useState<string>('');
+  const [shiftFilter, setShiftFilter] = React.useState<string>('ALL');
+  const [visibleCount, setVisibleCount] = React.useState<number>(PAGE_SIZE);
 
   // Deduplicate users by operator name
   const uniqueUsers = React.useMemo(() => {
@@ -90,19 +97,35 @@ export const WhosOnlinePanel: React.FC<WhosOnlinePanelProps> = ({
     return (statusOrder[a.status] || 0) - (statusOrder[b.status] || 0);
   });
 
-  // Filter users by selected location and search query
+  // Filter users by selected shift, location and search query
   const filteredUsers = sortedUsers.filter((u) => {
+    if (shiftFilter !== 'ALL' && normalizeOperationalShift(u.shift) !== shiftFilter) return false;
     if (locationFilter !== 'ALL' && u.station !== locationFilter) return false;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
       return (
         u.name.toLowerCase().includes(q) ||
         u.role.toLowerCase().includes(q) ||
-        u.station.toLowerCase().includes(q)
+        u.station.toLowerCase().includes(q) ||
+        (u.shift || '').toLowerCase().includes(q)
       );
     }
     return true;
   });
+
+  React.useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [shiftFilter, locationFilter, searchQuery]);
+
+  const visibleUsers = filteredUsers.slice(0, visibleCount);
+  const shiftCounts = React.useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const u of uniqueUsers) {
+      const id = normalizeOperationalShift(u.shift);
+      if (id) counts[id] = (counts[id] || 0) + 1;
+    }
+    return counts;
+  }, [uniqueUsers]);
 
   return (
     <div className={`flex flex-col bg-[var(--theme-panel)] border border-[var(--theme-border)] rounded-xl overflow-hidden h-full ${className}`}>
@@ -157,6 +180,36 @@ export const WhosOnlinePanel: React.FC<WhosOnlinePanelProps> = ({
               ×
             </button>
           )}
+        </div>
+
+        {/* Shift Team Filter Pills */}
+        <div className="flex items-center gap-1 overflow-x-auto pb-0.5 scrollbar-none text-[10px] font-mono">
+          <button
+            type="button"
+            onClick={() => setShiftFilter('ALL')}
+            className={`px-2 py-0.5 rounded-full shrink-0 border transition-colors ${
+              shiftFilter === 'ALL'
+                ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 font-bold'
+                : 'bg-[var(--theme-bg)] text-[var(--theme-text-secondary)] border-[var(--theme-border)] hover:text-[var(--theme-text)]'
+            }`}
+          >
+            All Shifts ({uniqueUsers.length})
+          </button>
+          {OPERATIONAL_SHIFTS.map((sh) => (
+            <button
+              key={sh.id}
+              type="button"
+              onClick={() => setShiftFilter(sh.id)}
+              className={`px-2 py-0.5 rounded-full shrink-0 border transition-colors ${
+                shiftFilter === sh.id
+                  ? `${sh.badgeClass} font-bold`
+                  : 'bg-[var(--theme-bg)] text-[var(--theme-text-secondary)] border-[var(--theme-border)] hover:text-[var(--theme-text)]'
+              }`}
+              title={`${sh.name} team (${shiftCounts[sh.id] || 0} online)`}
+            >
+              {sh.id} ({shiftCounts[sh.id] || 0})
+            </button>
+          ))}
         </div>
 
         {/* Location / Station Filter Dropdown & Quick Chips */}
@@ -232,9 +285,10 @@ export const WhosOnlinePanel: React.FC<WhosOnlinePanelProps> = ({
             No controllers at {locationFilter === 'ALL' ? 'selected filter' : locationFilter}.
           </div>
         ) : (
-          filteredUsers.map((user) => {
+          visibleUsers.map((user) => {
             const isMe = user.id === currentUser?.id;
             const statusConf = STATUS_CONFIG[user.status] || STATUS_CONFIG.online;
+            const shiftInfo = getOperationalShift(user.shift);
 
             return (
               <div
@@ -269,6 +323,11 @@ export const WhosOnlinePanel: React.FC<WhosOnlinePanelProps> = ({
                       <span className={`text-xs font-bold truncate transition-colors ${statusConf.textHex || 'text-[var(--theme-text)]'} group-hover:text-[var(--theme-accent)]`}>
                         {user.name}
                       </span>
+                      {shiftInfo && (
+                        <span className={`px-1 py-0.2 rounded border text-[9px] font-mono font-bold shrink-0 ${shiftInfo.badgeClass}`}>
+                          {shiftInfo.id}
+                        </span>
+                      )}
                       {isMe ? (
                         <span className="px-1 py-0.2 rounded bg-[var(--theme-accent)]/20 text-[var(--theme-accent)] text-[9px] font-mono font-bold border border-[var(--theme-accent)]/40">
                           YOU
@@ -299,8 +358,21 @@ export const WhosOnlinePanel: React.FC<WhosOnlinePanelProps> = ({
                   </div>
                 </div>
 
-                {/* Actions: Direct Chat & Mention */}
+                {/* Actions: Profile, Direct Chat & Mention */}
                 <div className="flex items-center gap-1 shrink-0 pt-0.5">
+                  {onShowProfile && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onShowProfile(user);
+                      }}
+                      className="p-1 text-[var(--theme-text-secondary)] hover:text-sky-400 hover:bg-[var(--theme-hover)] rounded transition-colors shrink-0 cursor-pointer"
+                      title={`View profile and Outlook details for ${user.name}`}
+                    >
+                      <UserCircle2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   {!isMe && onStartPrivateChat && (
                     <button
                       type="button"
@@ -333,6 +405,16 @@ export const WhosOnlinePanel: React.FC<WhosOnlinePanelProps> = ({
               </div>
             );
           })
+        )}
+
+        {filteredUsers.length > visibleUsers.length && (
+          <button
+            type="button"
+            onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+            className="w-full py-1.5 rounded-lg bg-[var(--theme-card-secondary)] hover:bg-[var(--theme-hover)] border border-[var(--theme-border)] text-[11px] font-mono font-bold text-[var(--theme-text)] transition-colors"
+          >
+            Show more ({filteredUsers.length - visibleUsers.length} remaining)
+          </button>
         )}
       </div>
 

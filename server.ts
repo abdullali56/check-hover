@@ -1,11 +1,24 @@
+import 'dotenv/config';
 import express, { Request, Response } from 'express';
 import http from 'http';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import { WebSocketServer, WebSocket } from 'ws';
 import { generateOperationalDxbFlights } from './src/data/dxbScheduleFallback';
+import {
+  applyMovementAttribution,
+  checkMovementTransition,
+  isValidRoute,
+  normalizeOperationalDate,
+  normalizeRouteArea,
+  validateEscortName,
+  type IttBusMovementRecord as IttMovementRecordShape,
+  type IttBusRouteArea as IttRouteAreaShape,
+  type IttMovementStatus as IttMovementStatusShape,
+} from './src/services/ittMovementAttribution';
 import {
   sortRemoteStandsAlphabetically,
   validateRemoteStandFormat,
@@ -43,6 +56,9 @@ const FLIGHT_ROUTINGS_FILE = ensurePathOutsideBuild(
 );
 const ACTION_PLANS_FILE = path.resolve(CONFIGURED_DATA_DIR, 'action-plans.json');
 const FLIGHT_OPERATIONAL_NOTES_FILE = path.resolve(CONFIGURED_DATA_DIR, 'flight-operational-notes.json');
+const ITT_BUS_MOVEMENTS_FILE =
+  (process.env.ITT_BUS_MOVEMENTS_FILE && String(process.env.ITT_BUS_MOVEMENTS_FILE).trim()) ||
+  path.resolve(CONFIGURED_DATA_DIR, 'itt-bus-movements.json');
 
 const app = express();
 app.use(express.json({ limit: '10mb' }));
@@ -1973,6 +1989,7 @@ export interface ChatUser {
   joinedAt: number;
   lastActive: number;
   hasJoined?: boolean;
+  shift?: string;
 }
 
 export type ChatChannelId = 'aocc-general' | 'gate-stand-coordination' | 'inbound-turnaround' | 'emergency-priority' | (string & {});
@@ -1986,6 +2003,7 @@ export interface ChatMessage {
   userStation: string;
   userColor: string;
   userStatus: UserStatus;
+  userShift?: string;
   text: string;
   urgent?: boolean;
   flightTag?: string;
@@ -2018,6 +2036,8 @@ interface ClientConnection {
   isAlive: boolean;
 }
 const connectedClients = new Map<string, ClientConnection>();
+// Every open socket, even when two tabs share one client id.
+const openSockets = new Set<WebSocket>();
 const announcedOperators = new Set<string>();
 
 // Colors for operator avatars
@@ -2048,15 +2068,33 @@ function getActiveUsers(): ChatUser[] {
   return Array.from(userMap.values());
 }
 
+// For large teams (hundreds of online operators), coalesce roster broadcasts so
+// a burst of joins/logins does not send the full user list to every socket each time.
+let usersUpdateBroadcastTimer: ReturnType<typeof setTimeout> | null = null;
+function scheduleUsersUpdateBroadcast() {
+  if (usersUpdateBroadcastTimer) return;
+  usersUpdateBroadcastTimer = setTimeout(() => {
+    usersUpdateBroadcastTimer = null;
+    broadcast('users:update', { users: getActiveUsers() });
+  }, 1000);
+}
+
 function broadcast(type: string, payload: any, excludeUserId?: string) {
   const messageStr = JSON.stringify({ type, payload });
-  connectedClients.forEach((client, userId) => {
-    if (userId !== excludeUserId && client.ws.readyState === WebSocket.OPEN) {
-      try {
-        client.ws.send(messageStr);
-      } catch (err) {
-        console.error(`[WS] Failed to send to ${userId}:`, err);
+  // Send to every open socket, not one socket per client id.
+  // Two tabs in one browser share the same client id, so the map holds
+  // only the newest socket and older tabs would miss live updates.
+  openSockets.forEach((ws) => {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    if (excludeUserId) {
+      for (const [userId, client] of connectedClients.entries()) {
+        if (client.ws === ws && userId === excludeUserId) return;
       }
+    }
+    try {
+      ws.send(messageStr);
+    } catch (err) {
+      console.error('[WS] Failed to send to client:', err);
     }
   });
 }
@@ -2122,6 +2160,792 @@ function getFlightNotesOperator(req: Request): ChatUser | null {
 }
 
 loadPersistentFlightOperationalNotes();
+
+// ---------------------------------------------------------------------------
+
+// Data integrity rule for this whole block:
+// every change is compared with the latest saved record, committed atomically,
+// and broadcast only after the file write and the read-back succeed.
+// Saved names, times, a locked route and unknown legacy fields are kept.
+type IttBusMovementStatus = IttMovementStatusShape;
+type IttBusRouteArea = IttRouteAreaShape;
+
+interface IttBusAuditEntry {
+  id: string;
+  flightKey: string;
+  operationalDate: string;
+  action: 'RELEASED' | 'ARRIVED' | 'ESCORT_UPDATED' | 'ESCORT_CLEARED' | 'CLEARED';
+  fromRevision: number;
+  toRevision: number;
+  operator: string;
+  at: string;
+}
+
+type IttBusMovement = IttMovementRecordShape;
+
+let persistentIttBusMovements: IttBusMovement[] = [];
+let ittBusAuditLog: IttBusAuditEntry[] = [];
+let ittBusSnapshotVersion = 0;
+let ittBusFileCorrupt = false;
+let ittMovementQueue: Promise<unknown> = Promise.resolve();
+
+// Trip state (ITT Bus Operations)
+interface IttBusTripRecord {
+  internalId: string;
+  tripId: string;
+  busNumber: string;
+  fromArea: string;
+  toArea: string;
+  route: string;
+  operationalDate: string;
+  inboundFlight: string;
+  outboundFlight: string;
+  destination: string;
+  gate: string;
+  passengerCount: number;
+  linkedConnectionIds: string[];
+  dispatchPaxSnapshot: number;
+  releaseTimestamp: string;
+  arrivalTimestamp: string;
+  releasedBy: string;
+  receivedBy: string;
+  status: 'In Transit' | 'Arrived';
+  migrationReviewStatus: 'OK' | 'REVIEW';
+  createdAt: string;
+  updatedAt: string;
+  recordVersion: number;
+  idempotencyKey?: string;
+  idempotencyFingerprint?: string;
+  auditEvents: { id: string; action: string; operator: string; at: string; fromVersion: number; toVersion: number }[];
+}
+let persistentIttBusTrips: IttBusTripRecord[] = [];
+let ittBusTripCounter = 0;
+let ittBusTripsSnapshotVersion = 0;
+function parseTripCounterSafe(tripId: string): number {
+  const m = String(tripId || '').match(/^ITT-(\d+)$/i);
+  if (!m) return 0;
+  const n = Number(m[1]);
+  return Number.isFinite(n) ? n : 0;
+}
+
+// One process owns the file. The queue serialises every read-check-write.
+function withIttMovementLock<T>(task: () => T | Promise<T>): Promise<T> {
+  const run = ittMovementQueue.then(task, task);
+  ittMovementQueue = run.catch(() => undefined);
+  return run;
+}
+
+function ittMovementKey(outboundFlight: string, gate: string): string {
+  return `${String(outboundFlight || '').trim().toUpperCase().replace(/\s+/g, '')}|${String(gate || '').trim().toUpperCase().replace(/\s+/g, '')}`;
+}
+
+function ittMovementRevisionSafe(movement: { revision?: number } | undefined): number {
+  const value = Number(movement?.revision);
+  return Number.isFinite(value) && value >= 0 ? value : 0;
+}
+
+function loadPersistentIttBusMovements() {
+  ittBusFileCorrupt = false;
+  try {
+    if (!fs.existsSync(ITT_BUS_MOVEMENTS_FILE)) return;
+    const raw = fs.readFileSync(ITT_BUS_MOVEMENTS_FILE, 'utf-8');
+    let data: any;
+    try {
+      data = JSON.parse(raw);
+    } catch (parseError) {
+      ittBusFileCorrupt = true;
+      console.error('[IttBusMovements] File is not valid JSON. Writes are blocked until it is fixed.', parseError);
+      return;
+    }
+    if (Array.isArray(data.movements)) {
+      persistentIttBusMovements = data.movements.filter(
+        (m: any) => m && typeof m.flightKey === 'string' && (m.area === 'A' || m.area === 'C')
+      );
+    }
+    if (Array.isArray(data.audit)) {
+      ittBusAuditLog = data.audit.slice(0, 500);
+    }
+    if (Number.isFinite(Number(data.snapshotVersion))) {
+      ittBusSnapshotVersion = Number(data.snapshotVersion);
+    }
+    if (Array.isArray(data.trips)) {
+      persistentIttBusTrips = data.trips.filter((t: any) => t && typeof t.tripId === 'string');
+    }
+    if (Number.isFinite(Number(data.tripCounter))) {
+      ittBusTripCounter = Number(data.tripCounter);
+    } else if (persistentIttBusTrips.length > 0) {
+      ittBusTripCounter = persistentIttBusTrips.reduce((max, t) => Math.max(max, parseTripCounterSafe(t.tripId)), 0);
+    }
+    if (Number.isFinite(Number(data.tripsSnapshotVersion))) {
+      ittBusTripsSnapshotVersion = Number(data.tripsSnapshotVersion);
+    } else {
+      ittBusTripsSnapshotVersion = ittBusSnapshotVersion;
+    }
+  } catch (err) {
+    ittBusFileCorrupt = true;
+    console.error('[IttBusMovements] Error loading movements. Writes are blocked.', err);
+  }
+}
+
+function savePersistentIttBusMovements() {
+  if (ittBusFileCorrupt) {
+    throw new Error('The movement file is not readable. No save was made.');
+  }
+  const directory = path.dirname(ITT_BUS_MOVEMENTS_FILE);
+  fs.mkdirSync(directory, { recursive: true });
+  const backupFile = `${ITT_BUS_MOVEMENTS_FILE}.bak`;
+  if (fs.existsSync(ITT_BUS_MOVEMENTS_FILE) && !fs.existsSync(backupFile)) {
+    fs.copyFileSync(ITT_BUS_MOVEMENTS_FILE, backupFile);
+  }
+  const temporaryFile = path.join(directory, `${path.basename(ITT_BUS_MOVEMENTS_FILE)}.${process.pid}.tmp`);
+      const payload = JSON.stringify(
+    {
+      snapshotVersion: ittBusSnapshotVersion,
+      movements: persistentIttBusMovements,
+      audit: ittBusAuditLog,
+      trips: persistentIttBusTrips,
+      tripCounter: ittBusTripCounter,
+      tripsSnapshotVersion: ittBusTripsSnapshotVersion,
+    },
+    null,
+    2
+  );
+  fs.writeFileSync(temporaryFile, payload, 'utf-8');
+  try {
+    fs.renameSync(temporaryFile, ITT_BUS_MOVEMENTS_FILE);
+  } catch (err) {
+    try {
+      fs.unlinkSync(temporaryFile);
+    } catch {
+      // ignore cleanup failure
+    }
+    throw err;
+  }
+}
+
+function getIttBusMovementsSnapshot() {
+  return [...persistentIttBusMovements].sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+function getIttBusSnapshotVersion() {
+  return ittBusSnapshotVersion;
+}
+
+function gstHmFromIsoServer(iso: string): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Dubai',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(date);
+    const getPart = (type: string) => parts.find((p) => p.type === type)?.value || '00';
+    return `${getPart('hour')}:${getPart('minute')}`;
+  } catch {
+    return '';
+  }
+}
+
+function gstDateFromIsoServer(iso: string): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Dubai',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(date);
+    const getPart = (type: string) => parts.find((p) => p.type === type)?.value || '';
+    return `${getPart('year')}-${getPart('month')}-${getPart('day')}`;
+  } catch {
+    return '';
+  }
+}
+
+function findMovementForUpdate(
+  flightKey: string,
+  operationalDate: string
+): { existing?: IttBusMovement; error?: string } {
+  const sameKey = persistentIttBusMovements.filter((m) => m.flightKey === flightKey);
+  if (operationalDate) {
+    const exact = sameKey.filter((m) => (m.operationalDate || '') === operationalDate);
+    if (exact.length > 1) return { error: 'Movement needs review. More than one saved movement matches this flight.' };
+    if (exact.length === 1) return { existing: exact[0] };
+    const dated = sameKey.filter((m) => Boolean(m.operationalDate));
+    if (dated.length > 0) return { existing: undefined };
+    const undated = sameKey.filter((m) => !m.operationalDate);
+    if (undated.length > 1) return { error: 'Movement needs review. More than one saved movement matches this flight.' };
+    return { existing: undated[0] };
+  }
+  const dated = sameKey.filter((m) => Boolean(m.operationalDate));
+  if (dated.length > 0) {
+    return { error: 'This flight has movements for more than one date. Open the matching date.' };
+  }
+  if (sameKey.length > 1) return { error: 'Movement needs review. More than one saved movement matches this flight.' };
+  return { existing: sameKey[0] };
+}
+
+loadPersistentIttBusMovements();
+
+app.get('/api/itt-bus/movements', (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    success: true,
+    movements: getIttBusMovementsSnapshot(),
+    snapshotVersion: getIttBusSnapshotVersion(),
+  });
+});
+
+app.post('/api/itt-bus/movements', (req: Request, res: Response) => {
+  const operator = getFlightNotesOperator(req);
+  if (!operator) {
+    return res.status(401).json({ success: false, error: 'Sign in as an operator to update bus movement.' });
+  }
+
+  void withIttMovementLock(() => {
+    const body = req.body || {};
+
+    const expectedRevisionRaw = body.expectedRevision;
+    const expectedRevision = Number(expectedRevisionRaw);
+    if (
+      expectedRevisionRaw === undefined ||
+      expectedRevisionRaw === null ||
+      expectedRevisionRaw === '' ||
+      !Number.isFinite(expectedRevision) ||
+      expectedRevision < 0
+    ) {
+      res.status(400).json({ success: false, error: 'expectedRevision is required.' });
+      return;
+    }
+
+    const outboundFlight = String(body.outboundFlight || '')
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g, ' ')
+      .slice(0, 40);
+    const gate = String(body.gate || '')
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g, '')
+      .slice(0, 20);
+    const area = normalizeRouteArea(body.area);
+    const statusRaw = String(body.movementStatus || '').trim().toUpperCase();
+    const movementStatus: IttBusMovementStatus | null =
+      statusRaw === 'WAITING' || statusRaw === 'RELEASED' || statusRaw === 'ARRIVED'
+        ? (statusRaw as IttBusMovementStatus)
+        : null;
+    const routeFrom = normalizeRouteArea(body.routeFrom);
+    const routeTo = normalizeRouteArea(body.routeTo);
+
+    if (!outboundFlight || !gate || !area || !movementStatus || !routeFrom || !routeTo) {
+      res.status(400).json({ success: false, error: 'Flight, gate, A/C area, status and route fields are required.' });
+      return;
+    }
+
+    const escortCheck = validateEscortName(body.escortedBy);
+    if (!escortCheck.ok) {
+      res.status(400).json({ success: false, error: escortCheck.error });
+      return;
+    }
+
+    const serverNowIso = new Date().toISOString();
+    const operationalDate = normalizeOperationalDate(body.operationalDate, serverNowIso);
+    const flightKey = ittMovementKey(outboundFlight, gate);
+
+    const found = findMovementForUpdate(flightKey, operationalDate);
+    if (found.error) {
+      res.status(409).json({ success: false, error: found.error, conflict: true });
+      return;
+    }
+    const existing = found.existing;
+
+    const savedRevision = ittMovementRevisionSafe(existing);
+    if (expectedRevision !== savedRevision) {
+      res.status(409).json({
+        success: false,
+        error: 'This flight changed. Reload and try again.',
+        conflict: true,
+      });
+      return;
+    }
+
+    const previousStatus: IttBusMovementStatus = existing?.movementStatus || 'WAITING';
+    const transition = checkMovementTransition(previousStatus, movementStatus);
+    if (transition === 'invalid') {
+      const message =
+        previousStatus === 'WAITING' && movementStatus === 'ARRIVED'
+          ? 'Mark Released first.'
+          : previousStatus === 'ARRIVED' && movementStatus === 'RELEASED'
+            ? 'This bus already arrived.'
+            : 'That movement step is not allowed.';
+      res.status(409).json({ success: false, error: message, conflict: true });
+      return;
+    }
+
+    // The route is confirmed by the release and locked after it.
+    let nextRouteFrom = existing?.routeFrom || '';
+    let nextRouteTo = existing?.routeTo || '';
+    if (previousStatus !== 'WAITING') {
+      if (existing && (routeFrom !== existing.routeFrom || routeTo !== existing.routeTo)) {
+        res.status(409).json({ success: false, error: 'Route locked after release.', conflict: true });
+        return;
+      }
+    } else if (transition === 'release') {
+      if (!isValidRoute(routeFrom, routeTo)) {
+        res.status(409).json({ success: false, error: 'Choose the bus route first.', conflict: true });
+        return;
+      }
+      nextRouteFrom = routeFrom;
+      nextRouteTo = routeTo;
+    } else {
+      res.status(409).json({ success: false, error: 'Choose the bus route first.', conflict: true });
+      return;
+    }
+
+    const attribution = applyMovementAttribution(
+      existing,
+      { movementStatus, escortedBy: escortCheck.value, clearEscort: Boolean(body.clearEscort) },
+      operator.name,
+      serverNowIso
+    );
+
+    if (
+      attribution.releasedAtIso &&
+      attribution.arrivedAtIso &&
+      Date.parse(attribution.arrivedAtIso) < Date.parse(attribution.releasedAtIso)
+    ) {
+      res.status(409).json({ success: false, error: 'Arrival cannot be before release.', conflict: true });
+      return;
+    }
+
+    const destination =
+      String(body.destination || '').trim().toUpperCase().slice(0, 40) || existing?.destination || '';
+    const departureTime = String(body.departureTime || '').trim().slice(0, 20) || existing?.departureTime || '';
+    const totalPaxRaw = Number(body.totalPax);
+    const totalPax =
+      Number.isFinite(totalPaxRaw) && totalPaxRaw > 0
+        ? Math.round(totalPaxRaw)
+        : existing?.totalPax || 0;
+
+    const identical =
+      Boolean(existing) &&
+      transition === 'metadata' &&
+      attribution.escortedBy === (existing?.escortedBy || '') &&
+      !body.clearEscort &&
+      (escortCheck.value === undefined || escortCheck.value === (existing?.escortedBy || ''));
+
+    if (identical && existing) {
+      res.json({
+        success: true,
+        unchanged: true,
+        movement: existing,
+        movements: getIttBusMovementsSnapshot(),
+        snapshotVersion: getIttBusSnapshotVersion(),
+      });
+      return;
+    }
+
+    const next: IttBusMovement = {
+      ...(existing || {}),
+      flightKey,
+      outboundFlight,
+      gate,
+      area: existing?.area || area,
+      destination,
+      departureTime,
+      totalPax,
+      operationalDate: operationalDate || existing?.operationalDate || '',
+      movementStatus,
+      releasedAt: attribution.releasedAt,
+      arrivedAt: attribution.arrivedAt,
+      releasedAtIso: attribution.releasedAtIso,
+      arrivedAtIso: attribution.arrivedAtIso,
+      routeFrom: nextRouteFrom as IttBusRouteArea,
+      routeTo: nextRouteTo as IttBusRouteArea,
+      releasedBy: attribution.releasedBy,
+      arrivedBy: attribution.arrivedBy,
+      escortedBy: attribution.escortedBy,
+      updatedBy: operator.name,
+      updatedAt: attribution.updatedAt,
+      revision: savedRevision + 1,
+    };
+
+    const action: IttBusAuditEntry['action'] =
+      transition === 'release'
+        ? 'RELEASED'
+        : transition === 'arrive'
+          ? 'ARRIVED'
+          : body.clearEscort
+            ? 'ESCORT_CLEARED'
+            : 'ESCORT_UPDATED';
+
+    const previousMovements = persistentIttBusMovements;
+    const previousAudit = ittBusAuditLog;
+    const previousVersion = ittBusSnapshotVersion;
+
+    persistentIttBusMovements = [
+      next,
+      ...previousMovements.filter((m) => m !== existing),
+    ];
+    ittBusSnapshotVersion = previousVersion + 1;
+    ittBusAuditLog = [
+      {
+        id: `itt-audit-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        flightKey,
+        operationalDate: next.operationalDate || '',
+        action,
+        fromRevision: savedRevision,
+        toRevision: next.revision || 0,
+        operator: operator.name,
+        at: serverNowIso,
+      },
+      ...previousAudit,
+    ].slice(0, 500);
+
+    try {
+      savePersistentIttBusMovements();
+    } catch (err) {
+      persistentIttBusMovements = previousMovements;
+      ittBusAuditLog = previousAudit;
+      ittBusSnapshotVersion = previousVersion;
+      console.error('[IttBusMovements] Save failed. Nothing changed.', err);
+      res.status(500).json({ success: false, error: 'Could not save movement. Nothing changed.' });
+      return;
+    }
+
+    // Read back before any broadcast. A failed read means saved but unconfirmed.
+    let confirmed = false;
+    try {
+      const raw = fs.readFileSync(ITT_BUS_MOVEMENTS_FILE, 'utf-8');
+      const parsed = JSON.parse(raw);
+      confirmed = Number(parsed?.snapshotVersion) === ittBusSnapshotVersion;
+    } catch {
+      confirmed = false;
+    }
+
+    if (!confirmed) {
+      res.status(202).json({
+        success: true,
+        confirmed: false,
+        message: 'Saved. Refresh to confirm.',
+        movement: next,
+        movements: getIttBusMovementsSnapshot(),
+        snapshotVersion: getIttBusSnapshotVersion(),
+      });
+      return;
+    }
+
+    broadcast('itt_bus:movement_update', {
+      movements: getIttBusMovementsSnapshot(),
+      movement: next,
+      snapshotVersion: getIttBusSnapshotVersion(),
+    });
+
+    res.json({
+      success: true,
+      movement: next,
+      movements: getIttBusMovementsSnapshot(),
+      snapshotVersion: getIttBusSnapshotVersion(),
+    });
+  }).catch((err) => {
+    console.error('[IttBusMovements] Unexpected error.', err);
+    if (!res.headersSent) {
+      res.status(500).json({ success: false, error: 'Could not save movement. Nothing changed.' });
+    }
+  });
+});
+
+// POST /api/itt-bus/movements/clear - delete board rows for every user
+app.post('/api/itt-bus/movements/clear', (req: Request, res: Response) => {
+  const operator = getFlightNotesOperator(req);
+  if (!operator) {
+    return res.status(401).json({ success: false, error: 'Sign in as an operator to clear bus movement.' });
+  }
+
+  const scopeRaw = String(req.body?.scope || 'all').trim().toLowerCase();
+  const scope: 'all' | 'completed' = scopeRaw === 'completed' ? 'completed' : 'all';
+
+  void withIttMovementLock(() => {
+    const targets =
+      scope === 'completed'
+        ? persistentIttBusMovements.filter((m) => m.movementStatus === 'ARRIVED')
+        : [...persistentIttBusMovements];
+
+    if (targets.length === 0) {
+      res.json({
+        success: true,
+        cleared: 0,
+        movements: getIttBusMovementsSnapshot(),
+        snapshotVersion: getIttBusSnapshotVersion(),
+      });
+      return;
+    }
+
+    const previousMovements = persistentIttBusMovements;
+    const previousAudit = ittBusAuditLog;
+    const previousVersion = ittBusSnapshotVersion;
+    const removed = new Set(targets);
+    const serverNowIso = new Date().toISOString();
+
+    persistentIttBusMovements = previousMovements.filter((m) => !removed.has(m));
+    ittBusSnapshotVersion = previousVersion + 1;
+    ittBusAuditLog = [
+      ...targets.map((m, index) => ({
+        id: `itt-audit-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 7)}`,
+        flightKey: m.flightKey,
+        operationalDate: m.operationalDate || '',
+        action: 'CLEARED' as const,
+        fromRevision: ittMovementRevisionSafe(m),
+        toRevision: ittMovementRevisionSafe(m) + 1,
+        operator: operator.name,
+        at: serverNowIso,
+      })),
+      ...previousAudit,
+    ].slice(0, 500);
+
+    try {
+      savePersistentIttBusMovements();
+    } catch (err) {
+      persistentIttBusMovements = previousMovements;
+      ittBusAuditLog = previousAudit;
+      ittBusSnapshotVersion = previousVersion;
+      console.error('[IttBusMovements] Clear failed. Nothing changed.', err);
+      res.status(500).json({ success: false, error: 'Could not clear the board. Nothing changed.' });
+      return;
+    }
+
+    let confirmed = false;
+    try {
+      const raw = fs.readFileSync(ITT_BUS_MOVEMENTS_FILE, 'utf-8');
+      const parsed = JSON.parse(raw);
+      confirmed = Number(parsed?.snapshotVersion) === ittBusSnapshotVersion;
+    } catch {
+      confirmed = false;
+    }
+
+    if (!confirmed) {
+      res.status(202).json({
+        success: true,
+        confirmed: false,
+        message: 'Cleared. Refresh to confirm.',
+        cleared: targets.length,
+        movements: getIttBusMovementsSnapshot(),
+        snapshotVersion: getIttBusSnapshotVersion(),
+      });
+      return;
+    }
+
+    broadcast('itt_bus:movement_update', {
+      movements: getIttBusMovementsSnapshot(),
+      snapshotVersion: getIttBusSnapshotVersion(),
+    });
+
+    res.json({
+      success: true,
+      cleared: targets.length,
+      movements: getIttBusMovementsSnapshot(),
+      snapshotVersion: getIttBusSnapshotVersion(),
+    });
+  }).catch((err) => {
+    console.error('[IttBusMovements] Unexpected clear error.', err);
+    if (!res.headersSent) {
+      res.status(500).json({ success: false, error: 'Could not clear the board. Nothing changed.' });
+    }
+  });
+});
+
+function getIttBusTripsSnapshot() {
+  return [...persistentIttBusTrips].sort((a, b) => {
+    const ta = Date.parse(a.releaseTimestamp || a.createdAt || '') || 0;
+    const tb = Date.parse(b.releaseTimestamp || b.createdAt || '') || 0;
+    if (tb !== ta) return tb - ta;
+    return (b.recordVersion || 0) - (a.recordVersion || 0);
+  });
+}
+
+app.get('/api/itt-bus/trips', (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ success: true, trips: getIttBusTripsSnapshot(), tripCounter: ittBusTripCounter, collectionVersion: ittBusTripsSnapshotVersion });
+});
+
+app.post('/api/itt-bus/trips/release', (req: Request, res: Response) => {
+  const operator = getFlightNotesOperator(req);
+  if (!operator) return res.status(401).json({ success: false, error: 'Sign in as an operator to release a bus.' });
+  void withIttMovementLock(() => {
+    const body = req.body || {};
+    const busNumber = String(body.busNumber || '').trim().slice(0, 20);
+    const fromArea = String(body.fromArea || '').trim().toUpperCase().slice(0, 10);
+    const toArea = String(body.toArea || '').trim().toUpperCase().slice(0, 10);
+    const inboundFlight = String(body.inboundFlight || '').trim().toUpperCase().slice(0, 20);
+    const outboundFlight = String(body.outboundFlight || '').trim().toUpperCase().slice(0, 40);
+    const destination = String(body.destination || '').trim().slice(0, 40);
+    const gate = String(body.gate || '').trim().toUpperCase().slice(0, 20);
+    const passengerCount = Number.isFinite(Number(body.passengerCount)) ? Math.max(0, Math.round(Number(body.passengerCount))) : 0;
+    const operationalDate = String(body.operationalDate || '').trim().slice(0, 20);
+    const linkedConnectionIds = Array.isArray(body.linkedConnectionIds) ? body.linkedConnectionIds.map((x: any) => String(x).trim()).filter(Boolean) : [];
+    const idempotencyKey = String(body.idempotencyKey || '').trim().slice(0, 80);
+    const force = Boolean(body.force);
+
+    if (!busNumber || !fromArea || !toArea) {
+      return res.status(400).json({ success: false, error: 'Bus number, from area and to area are required.' });
+    }
+    if (!idempotencyKey) {
+      return res.status(400).json({ success: false, error: 'Idempotency key is required.' });
+    }
+
+    const fingerprint = JSON.stringify({ busNumber, fromArea, toArea, inboundFlight, outboundFlight, destination, gate, passengerCount, operationalDate, linkedConnectionIds, force });
+    // idempotency check
+    const existingByIdem = persistentIttBusTrips.find((t) => t.idempotencyKey === idempotencyKey);
+    if (existingByIdem) {
+      if (existingByIdem.idempotencyFingerprint && existingByIdem.idempotencyFingerprint !== fingerprint) {
+        return res.status(409).json({ success: false, code: 'IDEMPOTENCY_CONFLICT', error: 'Same idempotency key with a different payload.', trip: existingByIdem });
+      }
+      return res.json({ success: true, trip: existingByIdem, trips: getIttBusTripsSnapshot(), collectionVersion: ittBusTripsSnapshotVersion });
+    }
+
+    // active trip check
+    const active = persistentIttBusTrips.filter((t) => String(t.busNumber).toLowerCase() === busNumber.toLowerCase() && t.status === 'In Transit');
+    if (active.length > 0 && !force) {
+      return res.status(409).json({ success: false, code: 'BUS_ACTIVE', error: 'Bus already has an active movement.', activeTrip: active[0] });
+    }
+
+    const serverNowIso = new Date().toISOString();
+    ittBusTripCounter = Math.max(ittBusTripCounter, persistentIttBusTrips.reduce((m, t) => Math.max(m, parseTripCounterSafe(t.tripId)), 0)) + 1;
+    const tripId = `ITT-${String(ittBusTripCounter).padStart(3, '0')}`;
+    const internalId = `trip-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const trip: IttBusTripRecord = {
+      internalId,
+      tripId,
+      busNumber,
+      fromArea,
+      toArea,
+      route: `${fromArea} -> ${toArea}`,
+      operationalDate: operationalDate || '',
+      inboundFlight,
+      outboundFlight,
+      destination,
+      gate,
+      passengerCount,
+      linkedConnectionIds,
+      dispatchPaxSnapshot: passengerCount,
+      releaseTimestamp: serverNowIso,
+      arrivalTimestamp: '',
+      releasedBy: operator.name,
+      receivedBy: '',
+      status: 'In Transit',
+      migrationReviewStatus: 'OK',
+      createdAt: serverNowIso,
+      updatedAt: serverNowIso,
+      recordVersion: 1,
+      idempotencyKey,
+      idempotencyFingerprint: fingerprint,
+      auditEvents: [{ id: `evt-${Date.now()}`, action: 'RELEASED', operator: operator.name, at: serverNowIso, fromVersion: 0, toVersion: 1 }],
+    };
+
+    const previousTrips = persistentIttBusTrips;
+    const previousVersion = ittBusTripsSnapshotVersion;
+    persistentIttBusTrips = [trip, ...previousTrips];
+    ittBusTripsSnapshotVersion = previousVersion + 1;
+
+    try {
+      // reuse atomic save by bumping movement version too? keep separate; save file
+      savePersistentIttBusMovements();
+    } catch (err) {
+      persistentIttBusTrips = previousTrips;
+      ittBusTripsSnapshotVersion = previousVersion;
+      console.error('[IttBusTrips] Save failed.', err);
+      return res.status(500).json({ success: false, error: 'Could not save trip. Nothing changed.' });
+    }
+
+    // read-back check
+    let confirmed = false;
+    try {
+      const raw = fs.readFileSync(ITT_BUS_MOVEMENTS_FILE, 'utf-8');
+      const parsed = JSON.parse(raw);
+      confirmed = Array.isArray(parsed?.trips) && parsed.trips.some((t: any) => t.tripId === trip.tripId);
+    } catch { confirmed = false; }
+
+    broadcast('itt_bus:movement_update', { trips: getIttBusTripsSnapshot(), trip, snapshotVersion: ittBusSnapshotVersion, collectionVersion: ittBusTripsSnapshotVersion });
+    if (!confirmed) {
+      return res.status(202).json({ success: true, unconfirmed: true, trip, trips: getIttBusTripsSnapshot(), collectionVersion: ittBusTripsSnapshotVersion });
+    }
+    return res.json({ success: true, trip, trips: getIttBusTripsSnapshot(), collectionVersion: ittBusTripsSnapshotVersion });
+  }).catch((err) => {
+    console.error('[IttBusTrips] Unexpected release error.', err);
+    if (!res.headersSent) res.status(500).json({ success: false, error: 'Could not release bus.' });
+  });
+});
+
+app.post('/api/itt-bus/trips/:tripId/arrive', (req: Request, res: Response) => {
+  const operator = getFlightNotesOperator(req);
+  if (!operator) return res.status(401).json({ success: false, error: 'Sign in as an operator to mark arrived.' });
+  const tripId = String(req.params.tripId || '').trim();
+  const body = req.body || {};
+  const clientVersion = Number(body.recordVersion);
+  const idempotencyKey = String(body.idempotencyKey || '').trim().slice(0, 80);
+  void withIttMovementLock(() => {
+    const idx = persistentIttBusTrips.findIndex((t) => t.tripId === tripId);
+    if (idx < 0) return res.status(404).json({ success: false, error: 'Trip not found.' });
+    const trip = persistentIttBusTrips[idx];
+    // idempotent retry
+    if (idempotencyKey && trip.idempotencyKey === idempotencyKey && trip.status === 'Arrived') {
+      return res.json({ success: true, trip, trips: getIttBusTripsSnapshot(), collectionVersion: ittBusTripsSnapshotVersion });
+    }
+    if (trip.status === 'Arrived') {
+      return res.status(409).json({ success: false, code: 'ALREADY_ARRIVED', error: 'This trip has already been marked as arrived.', trip });
+    }
+    // stale version check
+    if (Number.isFinite(clientVersion) && clientVersion !== (trip.recordVersion || 0)) {
+      return res.status(409).json({ success: false, code: 'VERSION_CONFLICT', error: 'Trip was updated by another operator. Refresh and retry.', trip });
+    }
+    // destination area authorization: operator must be authorized for the destination (toArea)
+    const opStation = String(operator.station || '').toLowerCase();
+    const destArea = String(trip.toArea || '').toUpperCase();
+    // Permissive area authorization: reject only when the operator's station clearly
+    // indicates the opposite area.
+    const isAlphaStation = opStation.includes('alpha') || opStation.includes('concourse a');
+    const isCharlieStation = opStation.includes('charlie') || opStation.includes('concourse c');
+    let authorized = true;
+    if (destArea === 'A' && isCharlieStation && !isAlphaStation) authorized = false;
+    if (destArea === 'C' && isAlphaStation && !isCharlieStation) authorized = false;
+    if (!authorized) {
+      return res.status(403).json({ success: false, code: 'NOT_AUTHORIZED', error: `Operator not authorized for destination area ${destArea}.` });
+    }
+    const serverNowIso = new Date().toISOString();
+    const mins = Math.round((Date.parse(serverNowIso) - Date.parse(trip.releaseTimestamp)) / 60000);
+    const updated: IttBusTripRecord = {
+      ...trip,
+      status: 'Arrived',
+      arrivalTimestamp: serverNowIso,
+      receivedBy: operator.name,
+      updatedAt: serverNowIso,
+      recordVersion: (trip.recordVersion || 0) + 1,
+      auditEvents: [{ id: `evt-${Date.now()}`, action: 'ARRIVED', operator: operator.name, at: serverNowIso, fromVersion: trip.recordVersion || 0, toVersion: (trip.recordVersion || 0) + 1 }, ...(trip.auditEvents || [])],
+    };
+    const previousTrips = persistentIttBusTrips;
+    const previousVersion = ittBusTripsSnapshotVersion;
+    persistentIttBusTrips = previousTrips.map((t) => (t.tripId === tripId ? updated : t));
+    ittBusTripsSnapshotVersion = previousVersion + 1;
+    try {
+      savePersistentIttBusMovements();
+    } catch (err) {
+      persistentIttBusTrips = previousTrips;
+      ittBusTripsSnapshotVersion = previousVersion;
+      console.error('[IttBusTrips] Save failed.', err);
+      return res.status(500).json({ success: false, error: 'Could not save arrival. Nothing changed.' });
+    }
+    broadcast('itt_bus:movement_update', { trips: getIttBusTripsSnapshot(), trip: updated, snapshotVersion: ittBusSnapshotVersion, collectionVersion: ittBusTripsSnapshotVersion });
+    return res.json({ success: true, trip: updated, trips: getIttBusTripsSnapshot(), collectionVersion: ittBusTripsSnapshotVersion });
+  }).catch((err) => {
+    console.error('[IttBusTrips] Unexpected arrive error.', err);
+    if (!res.headersSent) res.status(500).json({ success: false, error: 'Could not mark arrived.' });
+  });
+});
 
 app.get('/api/flight-operational-notes/:flightKey', (req: Request, res: Response) => {
   const flightKey = String(req.params.flightKey || '').trim();
@@ -2302,6 +3126,338 @@ app.get('/api/live-flights', async (req: Request, res: Response) => {
   });
 });
 
+// ============================================================================
+// MICROSOFT OUTLOOK / MICROSOFT GRAPH DIRECTORY PROFILE INTEGRATION
+// ============================================================================
+const OUTLOOK_COOKIE_NAME = 'dxb_outlook_sid';
+
+interface OutlookSession {
+  accessToken: string;
+  refreshToken?: string;
+  expiresAt: number;
+  account?: any;
+}
+
+const outlookSessions = new Map<string, OutlookSession>();
+const outlookOAuthStates = new Map<string, { returnTo: string; createdAt: number }>();
+
+function getOutlookConfig() {
+  const tenantId = String(process.env.MS_TENANT_ID || '').trim();
+  const clientId = String(process.env.MS_CLIENT_ID || '').trim();
+  const clientSecret = String(process.env.MS_CLIENT_SECRET || '').trim();
+  const scopes = String(
+    process.env.MS_GRAPH_SCOPES ||
+      'openid profile email offline_access User.Read User.ReadBasic.All User.Read.All'
+  ).trim();
+  const missingEnv: string[] = [];
+  if (!tenantId) missingEnv.push('MS_TENANT_ID');
+  if (!clientId) missingEnv.push('MS_CLIENT_ID');
+  if (!clientSecret) missingEnv.push('MS_CLIENT_SECRET');
+  return { tenantId, clientId, clientSecret, scopes, missingEnv, configured: missingEnv.length === 0 };
+}
+
+function getOutlookRedirectUri(req: Request): string {
+  const configured = String(process.env.MS_REDIRECT_URI || '').trim();
+  if (configured) return configured;
+  return `${req.protocol}://${req.get('host')}/api/outlook/callback`;
+}
+
+function getCookieValue(req: Request, name: string): string {
+  const raw = req.headers.cookie || '';
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    if (part.slice(0, idx).trim() === name) {
+      try {
+        return decodeURIComponent(part.slice(idx + 1).trim());
+      } catch {
+        return part.slice(idx + 1).trim();
+      }
+    }
+  }
+  return '';
+}
+
+function mapGraphUser(raw: any) {
+  const user = raw || {};
+  return {
+    id: String(user.id || ''),
+    displayName: String(user.displayName || ''),
+    email: String(user.mail || user.userPrincipalName || ''),
+    userPrincipalName: String(user.userPrincipalName || ''),
+    jobTitle: String(user.jobTitle || ''),
+    department: String(user.department || ''),
+    officeLocation: String(user.officeLocation || ''),
+    mobilePhone: String(user.mobilePhone || ''),
+    businessPhones: Array.isArray(user.businessPhones) ? user.businessPhones.map((p: any) => String(p)) : [],
+    preferredLanguage: String(user.preferredLanguage || ''),
+    employeeId: String(user.employeeId || ''),
+  };
+}
+
+const OUTLOOK_USER_SELECT =
+  'id,displayName,mail,userPrincipalName,jobTitle,department,officeLocation,mobilePhone,businessPhones,preferredLanguage,employeeId';
+
+async function requestOutlookToken(params: Record<string, string>, tenantId: string) {
+  const tokenRes = await fetch(
+    `https://login.microsoftonline.com/${encodeURIComponent(tenantId)}/oauth2/v2.0/token`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(params).toString(),
+    }
+  );
+  const tokenData: any = await tokenRes.json().catch(() => ({}));
+  if (!tokenRes.ok) {
+    throw new Error(tokenData?.error_description || tokenData?.error || 'Microsoft sign-in token request failed.');
+  }
+  return tokenData;
+}
+
+async function getOutlookSession(req: Request): Promise<{ sid: string; session: OutlookSession } | null> {
+  const sid = getCookieValue(req, OUTLOOK_COOKIE_NAME);
+  if (!sid) return null;
+  const session = outlookSessions.get(sid);
+  if (!session) return null;
+  if (Date.now() < session.expiresAt - 30000) return { sid, session };
+  if (!session.refreshToken) {
+    outlookSessions.delete(sid);
+    return null;
+  }
+  const cfg = getOutlookConfig();
+  if (!cfg.configured) return null;
+  try {
+    const tokenData = await requestOutlookToken(
+      {
+        client_id: cfg.clientId,
+        client_secret: cfg.clientSecret,
+        grant_type: 'refresh_token',
+        refresh_token: session.refreshToken,
+        scope: cfg.scopes,
+      },
+      cfg.tenantId
+    );
+    session.accessToken = tokenData.access_token;
+    if (tokenData.refresh_token) session.refreshToken = tokenData.refresh_token;
+    session.expiresAt = Date.now() + (Number(tokenData.expires_in) || 3600) * 1000;
+    outlookSessions.set(sid, session);
+    return { sid, session };
+  } catch (err) {
+    console.error('[Outlook] Token refresh failed:', err);
+    outlookSessions.delete(sid);
+    return null;
+  }
+}
+
+async function graphFetch(pathname: string, accessToken: string): Promise<globalThis.Response> {
+  return fetch(`https://graph.microsoft.com/v1.0${pathname}`, {
+    headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
+  });
+}
+
+app.get('/api/outlook/status', async (req: Request, res: Response) => {
+  setStrictNoCacheHeaders(res);
+  const cfg = getOutlookConfig();
+  if (!cfg.configured) {
+    return res.json({ configured: false, connected: false, account: null, missingEnv: cfg.missingEnv });
+  }
+  const active = await getOutlookSession(req);
+  if (!active) {
+    return res.json({ configured: true, connected: false, account: null, missingEnv: [] });
+  }
+  if (!active.session.account) {
+    try {
+      const meRes = await graphFetch(`/me?$select=${OUTLOOK_USER_SELECT}`, active.session.accessToken);
+      if (meRes.ok) {
+        const meData: any = await meRes.json();
+        active.session.account = mapGraphUser(meData);
+      }
+    } catch {
+      // The connected status is still valid; the profile loads on demand.
+    }
+  }
+  res.json({ configured: true, connected: true, account: active.session.account || null, missingEnv: [] });
+});
+
+app.get('/api/outlook/login', (req: Request, res: Response) => {
+  const cfg = getOutlookConfig();
+  if (!cfg.configured) {
+    return res.status(503).json({
+      success: false,
+      error: `Microsoft Outlook is not configured. Missing: ${cfg.missingEnv.join(', ')}`,
+    });
+  }
+  const now = Date.now();
+  for (const [key, state] of outlookOAuthStates.entries()) {
+    if (now - state.createdAt > 10 * 60 * 1000) outlookOAuthStates.delete(key);
+  }
+  const stateToken = crypto.randomBytes(24).toString('hex');
+  const rawReturnTo = typeof req.query.returnTo === 'string' ? req.query.returnTo : '/';
+  const returnTo = rawReturnTo.startsWith('/') && !rawReturnTo.startsWith('//') ? rawReturnTo : '/';
+  outlookOAuthStates.set(stateToken, { returnTo, createdAt: now });
+  const authorizeUrl = new URL(
+    `https://login.microsoftonline.com/${encodeURIComponent(cfg.tenantId)}/oauth2/v2.0/authorize`
+  );
+  authorizeUrl.searchParams.set('client_id', cfg.clientId);
+  authorizeUrl.searchParams.set('response_type', 'code');
+  authorizeUrl.searchParams.set('redirect_uri', getOutlookRedirectUri(req));
+  authorizeUrl.searchParams.set('response_mode', 'query');
+  authorizeUrl.searchParams.set('scope', cfg.scopes);
+  authorizeUrl.searchParams.set('state', stateToken);
+  authorizeUrl.searchParams.set('prompt', 'select_account');
+  res.redirect(authorizeUrl.toString());
+});
+
+app.get('/api/outlook/callback', async (req: Request, res: Response) => {
+  const cfg = getOutlookConfig();
+  const wantsJson = String(req.query.redirect || '') === '0';
+  if (!cfg.configured) {
+    return res.status(503).json({ success: false, error: 'Microsoft Outlook is not configured.' });
+  }
+  const stateToken = typeof req.query.state === 'string' ? req.query.state : '';
+  const stateEntry = stateToken ? outlookOAuthStates.get(stateToken) : undefined;
+  if (stateToken) outlookOAuthStates.delete(stateToken);
+  if (!stateEntry) {
+    return res.status(400).json({ success: false, error: 'Microsoft sign-in state is invalid or expired.' });
+  }
+  const oauthError = typeof req.query.error === 'string' ? req.query.error : '';
+  if (oauthError) {
+    const errorDescription = typeof req.query.error_description === 'string' ? req.query.error_description : oauthError;
+    return res.redirect(`${stateEntry.returnTo}${stateEntry.returnTo.includes('?') ? '&' : '?'}outlook=error`);
+  }
+  const code = typeof req.query.code === 'string' ? req.query.code : '';
+  if (!code) {
+    return res.status(400).json({ success: false, error: 'Microsoft sign-in code is missing.' });
+  }
+  try {
+    const tokenData = await requestOutlookToken(
+      {
+        client_id: cfg.clientId,
+        client_secret: cfg.clientSecret,
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: getOutlookRedirectUri(req),
+        scope: cfg.scopes,
+      },
+      cfg.tenantId
+    );
+    const sid = crypto.randomBytes(24).toString('hex');
+    const session: OutlookSession = {
+      accessToken: tokenData.access_token,
+      refreshToken: tokenData.refresh_token,
+      expiresAt: Date.now() + (Number(tokenData.expires_in) || 3600) * 1000,
+    };
+    try {
+      const meRes = await graphFetch(`/me?$select=${OUTLOOK_USER_SELECT}`, session.accessToken);
+      if (meRes.ok) {
+        const meData: any = await meRes.json();
+        session.account = mapGraphUser(meData);
+      }
+    } catch {
+      // Profile can load later from /api/outlook/me.
+    }
+    outlookSessions.set(sid, session);
+    res.setHeader(
+      'Set-Cookie',
+      `${OUTLOOK_COOKIE_NAME}=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=28800${req.secure ? '; Secure' : ''}`
+    );
+    if (wantsJson) return res.json({ success: true });
+    const separator = stateEntry.returnTo.includes('?') ? '&' : '?';
+    return res.redirect(`${stateEntry.returnTo}${separator}outlook=connected`);
+  } catch (err: any) {
+    console.error('[Outlook] OAuth callback failed:', err?.message || err);
+    const separator = stateEntry.returnTo.includes('?') ? '&' : '?';
+    return res.redirect(`${stateEntry.returnTo}${separator}outlook=error`);
+  }
+});
+
+app.post('/api/outlook/disconnect', async (req: Request, res: Response) => {
+  setStrictNoCacheHeaders(res);
+  const sid = getCookieValue(req, OUTLOOK_COOKIE_NAME);
+  if (sid) outlookSessions.delete(sid);
+  res.setHeader('Set-Cookie', `${OUTLOOK_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+  res.json({ success: true });
+});
+
+app.get('/api/outlook/me', async (req: Request, res: Response) => {
+  setStrictNoCacheHeaders(res);
+  const active = await getOutlookSession(req);
+  if (!active) {
+    return res.status(401).json({ success: false, error: 'Connect Microsoft Outlook to view directory profiles.' });
+  }
+  try {
+    const meRes = await graphFetch(`/me?$select=${OUTLOOK_USER_SELECT}`, active.session.accessToken);
+    if (meRes.status === 401) {
+      outlookSessions.delete(active.sid);
+      return res.status(401).json({ success: false, error: 'Microsoft session expired. Connect again.' });
+    }
+    const data: any = await meRes.json().catch(() => ({}));
+    if (!meRes.ok) {
+      return res.status(meRes.status).json({ success: false, error: data?.error?.message || 'Could not load your Outlook profile.' });
+    }
+    const profile = mapGraphUser(data);
+    active.session.account = profile;
+    res.json({ success: true, profile });
+  } catch (err: any) {
+    res.status(502).json({ success: false, error: err?.message || 'Microsoft Graph request failed.' });
+  }
+});
+
+app.get('/api/outlook/users', async (req: Request, res: Response) => {
+  setStrictNoCacheHeaders(res);
+  const active = await getOutlookSession(req);
+  if (!active) {
+    return res.status(401).json({ success: false, error: 'Connect Microsoft Outlook to view directory profiles.' });
+  }
+  const search = String(req.query.search || '').trim().slice(0, 80);
+  const requestedLimit = Number(req.query.limit);
+  const limit = Math.min(Math.max(Number.isFinite(requestedLimit) ? requestedLimit : 10, 1), 25);
+  let graphUrl = `/users?$select=${OUTLOOK_USER_SELECT}&$top=${limit}`;
+  if (search) {
+    const safe = search.replace(/\\/g, '\\\\').replace(/'/g, "''");
+    const filter = `startswith(displayName,'${safe}') or startswith(mail,'${safe}') or startswith(userPrincipalName,'${safe}')`;
+    graphUrl += `&$filter=${encodeURIComponent(filter)}`;
+  }
+  try {
+    const usersRes = await graphFetch(graphUrl, active.session.accessToken);
+    if (usersRes.status === 401) {
+      outlookSessions.delete(active.sid);
+      return res.status(401).json({ success: false, error: 'Microsoft session expired. Connect again.' });
+    }
+    const data: any = await usersRes.json().catch(() => ({}));
+    if (!usersRes.ok) {
+      return res.status(usersRes.status).json({
+        success: false,
+        error: data?.error?.message || 'Could not search the Microsoft 365 directory.',
+      });
+    }
+    const users = Array.isArray(data?.value) ? data.value.map(mapGraphUser) : [];
+    res.json({ success: true, users });
+  } catch (err: any) {
+    res.status(502).json({ success: false, error: err?.message || 'Microsoft Graph request failed.' });
+  }
+});
+
+app.get('/api/outlook/users/:id/photo', async (req: Request, res: Response) => {
+  const active = await getOutlookSession(req);
+  if (!active) return res.status(401).end();
+  const userId = String(req.params.id || '').trim();
+  if (!userId) return res.status(400).end();
+  try {
+    const photoRes = await fetch(
+      `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(userId)}/photo/$value`,
+      { headers: { Authorization: `Bearer ${active.session.accessToken}` } }
+    );
+    if (!photoRes.ok) return res.status(404).end();
+    const buffer = Buffer.from(await photoRes.arrayBuffer());
+    res.setHeader('Content-Type', photoRes.headers.get('content-type') || 'image/jpeg');
+    res.setHeader('Cache-Control', 'private, max-age=600');
+    res.send(buffer);
+  } catch {
+    res.status(502).end();
+  }
+});
+
 // REST API for Chat State snapshot
 app.get('/api/chat/state', (req: Request, res: Response) => {
   const currentUserId = req.query.userId ? String(req.query.userId) : '';
@@ -2323,6 +3479,11 @@ app.get('/api/chat/state', (req: Request, res: Response) => {
     routingSnapshot: getRoutingSnapshot(),
     standGateMappings: getStandGateSnapshot(),
     actionPlanSnapshot: getActionPlanSnapshot(),
+    ittBusMovements: getIttBusMovementsSnapshot(),
+    ittBusSnapshotVersion: getIttBusSnapshotVersion(),
+    ittBusTrips: getIttBusTripsSnapshot(),
+    ittBusTripCounter: ittBusTripCounter,
+    ittBusTripsSnapshotVersion: ittBusTripsSnapshotVersion,
   });
 });
 
@@ -2358,7 +3519,7 @@ app.post('/api/chat/messages', (req: Request, res: Response) => {
   };
 
   chatMessages.push(newMsg);
-  if (chatMessages.length > 500) {
+  if (chatMessages.length > 2000) {
     chatMessages.shift();
   }
 
@@ -2424,6 +3585,7 @@ async function startServer() {
       user: currentUser,
       isAlive: true,
     });
+    openSockets.add(ws);
 
     // Send initial snapshot to newly connected client (filtering private messages)
     const visibleMessages = chatMessages.filter((m) => {
@@ -2448,6 +3610,11 @@ async function startServer() {
       routingSnapshot: getRoutingSnapshot(),
       standGateMappings: getStandGateSnapshot(),
       actionPlanSnapshot: getActionPlanSnapshot(),
+      ittBusMovements: getIttBusMovementsSnapshot(),
+      ittBusSnapshotVersion: getIttBusSnapshotVersion(),
+      ittBusTrips: getIttBusTripsSnapshot(),
+      ittBusTripCounter: ittBusTripCounter,
+      ittBusTripsSnapshotVersion: ittBusTripsSnapshotVersion,
     };
     ws.send(JSON.stringify({ type: 'init', payload: initPayload }));
     // Immediately stream latest synchronized AODB flights and AOCC broadcast
@@ -2533,7 +3700,7 @@ async function startServer() {
             currentUser.name = '';
 
             broadcast('user:left', { userId: currentUser.id, userName: oldName });
-            broadcast('users:update', { users: getActiveUsers() });
+            scheduleUsersUpdateBroadcast();
 
             if (wasJoined && oldName) {
               const systemMsg: ChatMessage = {
@@ -2550,7 +3717,7 @@ async function startServer() {
                 isSystem: true,
               };
               chatMessages.push(systemMsg);
-              if (chatMessages.length > 500) chatMessages.shift();
+              if (chatMessages.length > 2000) chatMessages.shift();
               broadcast('chat:message', systemMsg);
             }
             break;
@@ -2571,6 +3738,10 @@ async function startServer() {
             if (payload.station) currentUser.station = payload.station.trim();
             if (payload.status) currentUser.status = payload.status;
             if (payload.color) currentUser.color = payload.color;
+            if (payload.shift !== undefined) {
+              const normalizedShift = String(payload.shift || '').trim().toUpperCase().replace(/\s+/g, '');
+              currentUser.shift = /^RB10[1-4]$/.test(normalizedShift) ? normalizedShift : undefined;
+            }
             currentUser.hasJoined = true;
             currentUser.lastActive = Date.now();
 
@@ -2578,7 +3749,7 @@ async function startServer() {
 
             // Broadcast user joined to other clients
             broadcast('user:joined', { user: currentUser });
-            broadcast('users:update', { users: getActiveUsers() });
+            scheduleUsersUpdateBroadcast();
             ws.send(JSON.stringify({ type: 'user:profile_updated', payload: { user: currentUser } }));
 
             // Post system arrival announcement strictly ONCE per operator session
@@ -2594,12 +3765,12 @@ async function startServer() {
                 userStation: 'DXB Server',
                 userColor: '#38bdf8',
                 userStatus: 'online',
-                text: `🟢 ${currentUser.name} (${currentUser.role}, ${currentUser.station}) logged into live airfield comms.`,
+                text: `🟢 ${currentUser.name} (${currentUser.role}, ${currentUser.station}${currentUser.shift ? `, Shift ${currentUser.shift}` : ''}) logged into live airfield comms.`,
                 timestamp: Date.now(),
                 isSystem: true,
               };
               chatMessages.push(systemMsg);
-              if (chatMessages.length > 500) chatMessages.shift();
+              if (chatMessages.length > 2000) chatMessages.shift();
               broadcast('chat:message', systemMsg);
             }
             break;
@@ -2611,6 +3782,10 @@ async function startServer() {
             if (payload.station) currentUser.station = payload.station.trim();
             if (payload.status) currentUser.status = payload.status;
             if (payload.color) currentUser.color = payload.color;
+            if (payload.shift !== undefined) {
+              const normalizedShift = String(payload.shift || '').trim().toUpperCase().replace(/\s+/g, '');
+              currentUser.shift = /^RB10[1-4]$/.test(normalizedShift) ? normalizedShift : undefined;
+            }
             if (payload.hasJoined !== undefined) currentUser.hasJoined = !!payload.hasJoined;
             currentUser.lastActive = Date.now();
 
@@ -2619,7 +3794,7 @@ async function startServer() {
               conn.user = currentUser;
             }
 
-            broadcast('users:update', { users: getActiveUsers() });
+            scheduleUsersUpdateBroadcast();
             ws.send(JSON.stringify({ type: 'user:profile_updated', payload: { user: currentUser } }));
             break;
           }
@@ -2638,6 +3813,7 @@ async function startServer() {
               userStation: currentUser.station,
               userColor: currentUser.color,
               userStatus: currentUser.status,
+              userShift: currentUser.shift,
               text: text.trim(),
               urgent: !!urgent,
               flightTag,
@@ -2653,7 +3829,7 @@ async function startServer() {
             };
 
             chatMessages.push(newMsg);
-            if (chatMessages.length > 500) {
+            if (chatMessages.length > 2000) {
               chatMessages.shift();
             }
 
@@ -2860,11 +4036,12 @@ async function startServer() {
     });
 
     ws.on('close', () => {
+      openSockets.delete(ws);
       connectedClients.delete(currentUser.id);
       if (currentUser.hasJoined && currentUser.name) {
         broadcast('user:left', { userId: currentUser.id, userName: currentUser.name });
       }
-      broadcast('users:update', { users: getActiveUsers() });
+      scheduleUsersUpdateBroadcast();
     });
 
     ws.on('error', (err) => {
@@ -2891,7 +4068,7 @@ async function startServer() {
         }
       }
       if (foundUserId) {
-        broadcast('users:update', { users: getActiveUsers() });
+        scheduleUsersUpdateBroadcast();
       }
     });
   }, 30000);

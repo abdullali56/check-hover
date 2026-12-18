@@ -144,6 +144,12 @@ export class IttAreaAssignmentService {
    * Filters records for an operational area.
    * Supported area targets: 'ALL', 'A', 'ALPHA', 'B', 'C', 'ECHO', 'OTHER'.
    */
+  /** ITT Bus runs only for A and C gates. B Gate and Echo Stands need no bus. */
+  public static isBusGateArea(area: string | undefined | null): boolean {
+    const a = (area || '').trim().toUpperCase();
+    return a === 'A' || a === 'ALPHA' || a === 'C';
+  }
+
   public static filterRecordsForArea(
     records: IttConnectionRecord[],
     area: string
@@ -151,7 +157,7 @@ export class IttAreaAssignmentService {
     const target = (area || 'ALL').trim().toUpperCase();
 
     if (target === 'ALL' || target === 'ALL GATES') {
-      return records.filter((r) => r.isValid);
+      return records.filter((r) => r.isValid && IttAreaAssignmentService.isBusGateArea(r.gateArea));
     }
 
     if (target === 'A' || target === 'A GATES' || target === 'ALPHA') {
@@ -237,10 +243,21 @@ export class IttTeamsMessageFormatter {
     return r.destination;
   }
 
+  public static formatMovementSuffix(r: IttConnectionRecord): string {
+    const status = r.movementStatus || 'WAITING';
+    if (status === 'WAITING' && !r.releasedAt && !r.arrivedAt) return '';
+    const from = r.routeFrom || 'A';
+    const to = r.routeTo || 'C';
+    const parts: string[] = [`${from}→${to}`];
+    if (r.releasedAt) parts.push(`Released ${r.releasedAt}`);
+    if (status === 'ARRIVED') parts.push(`Arrived ${r.arrivedAt || '--:--'}`);
+    return ` | ${parts.join(' ')}`;
+  }
+
   public static formatFlightRow(r: IttConnectionRecord): string {
     const paxStr = this.formatPassengerBreakdown(r);
     const displayDestination = this.resolveDisplayDestination(r);
-    return `${r.gate} | ${r.outboundFlight} ${displayDestination} | ${r.departureTime} | ${paxStr}`;
+    return `${r.gate} | ${r.outboundFlight} ${displayDestination} | ${r.departureTime} | ${paxStr}${this.formatMovementSuffix(r)}`;
   }
 
   /**

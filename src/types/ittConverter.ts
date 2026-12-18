@@ -7,6 +7,10 @@ export type ChildCountMode = 'additionalToSeatedTotal' | 'alreadyIncludedInEcono
 export type PaxParsingMode = 'legacyExcelCompatible' | 'standard';
 export type IttGateArea = 'ALL' | 'A' | 'B' | 'C' | 'ALPHA' | 'ECHO' | 'OTHER';
 
+export type IttMovementStatus = 'WAITING' | 'RELEASED' | 'ARRIVED';
+export type IttBusRouteArea = 'A' | 'C';
+export type IttBusTab = 'ALL' | 'A' | 'C';
+
 /**
  * Centralized Single Source of Truth Model for an ITT connection flight.
  * All row displays, area subtotals, header totals, Teams messages,
@@ -35,6 +39,11 @@ export interface IttConnectionRecord {
   totalPassengerCount: number;
   baggageCount: number;
   status: string;
+  movementStatus?: IttMovementStatus;
+  releasedAt?: string;
+  arrivedAt?: string;
+  routeFrom?: IttBusRouteArea;
+  routeTo?: IttBusRouteArea;
   remarks: string;
   isValid: boolean;
   isIncompleteGate: boolean;
@@ -96,20 +105,16 @@ export interface IttConverterState {
   rawInput: string;
   busNumber: string;
   releasedTime: string;
-  selectedTab: 'ALL' | 'A' | 'B' | 'C' | 'ECHO';
+  selectedTab: IttBusTab;
   manualEdits: {
     ALL: string;
     A: string;
-    B: string;
     C: string;
-    ECHO: string;
   };
   isModified: {
     ALL: boolean;
     A: boolean;
-    B: boolean;
     C: boolean;
-    ECHO: boolean;
   };
   parsingMode: PaxParsingMode;
   childCountMode: ChildCountMode;

@@ -15,7 +15,6 @@ import {
   ChevronUp,
   Copy,
   FileSpreadsheet,
-  Layers,
   MapPin,
   PlaneLanding,
   PlaneTakeoff,
@@ -31,8 +30,6 @@ import { useDXBTheme } from '../../utils/themeSystem';
 import { InboundArrivalTimingBlock } from './InboundArrivalTimingBlock';
 import {
   ACTION_PLAN_TOOL_ID,
-  ITT_BUS_TEAMS_CONVERTER_TOOL_ID,
-  OPERATIONS_FOLLOW_UP_TOOL_ID,
 } from '../floating/ToolRegistry';
 
 export interface ActionPlanConnectionDetailViewProps {
@@ -46,7 +43,6 @@ export interface ActionPlanConnectionDetailViewProps {
   onOpenTool?: (toolId: string) => void;
   onOpenPagingPlacard?: (records: MatchedActionPlanConnection[]) => void;
   canOpenWorkspaceTools?: boolean;
-  hideFollowUpShortcut?: boolean;
   isDetailsExpanded?: boolean;
   onToggleDetailsExpanded?: () => void;
 }
@@ -136,7 +132,6 @@ export const ActionPlanConnectionDetailView: React.FC<ActionPlanConnectionDetail
   onOpenTool,
   onOpenPagingPlacard,
   canOpenWorkspaceTools = false,
-  hideFollowUpShortcut = false,
   isDetailsExpanded: controlledExpanded,
   onToggleDetailsExpanded,
 }) => {
@@ -231,7 +226,7 @@ export const ActionPlanConnectionDetailView: React.FC<ActionPlanConnectionDetail
         >
           <div className="space-y-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-500 flex items-center gap-1.5">
                   <PlaneLanding className="w-3.5 h-3.5 shrink-0" />
                   <span>INBOUND FLIGHT</span>
@@ -240,13 +235,13 @@ export const ActionPlanConnectionDetailView: React.FC<ActionPlanConnectionDetail
                   <span className="text-lg font-bold font-mono tracking-wide text-[var(--theme-text)] tabular-nums">
                     {inbound.displayFlight}
                   </span>
-                  <span className="text-xs font-medium text-[var(--theme-text-secondary)] break-words">
-                    Origin: <strong className="text-[var(--theme-text)]">{inbound.originName} ({inbound.originCode})</strong>
-                  </span>
+                </div>
+                <div className="text-xs text-[var(--theme-text-secondary)] break-words mt-0.5">
+                  Origin: <strong className="text-[var(--theme-text)]">{inbound.originName} ({inbound.originCode})</strong>
                 </div>
               </div>
 
-              <div className="flex flex-col items-start sm:items-end gap-1 min-w-0">
+              <div className="flex flex-col items-start sm:items-end gap-1 min-w-0 shrink-0">
                 <span
                   aria-label={inbound.ariaStatusLabel}
                   className={`px-2.5 py-0.5 rounded text-[11px] font-mono font-bold border ${getInboundToneClasses(
@@ -338,7 +333,7 @@ export const ActionPlanConnectionDetailView: React.FC<ActionPlanConnectionDetail
                 </div>
               </div>
 
-              <div className="flex flex-col items-start sm:items-end gap-1 min-w-0">
+              <div className="flex flex-col items-start sm:items-end gap-1 min-w-0 shrink-0">
                 <span
                   aria-label={outbound.ariaStatusLabel}
                   className={`px-2.5 py-0.5 rounded text-[11px] font-mono font-bold border ${getOutboundToneClasses(
@@ -679,26 +674,6 @@ export const ActionPlanConnectionDetailView: React.FC<ActionPlanConnectionDetail
                 <FileSpreadsheet className="w-3.5 h-3.5 text-amber-500" />
                 <span>Open Full Action Plan</span>
               </button>
-              {!hideFollowUpShortcut && (
-                <button
-                  type="button"
-                  onClick={() => onOpenTool(OPERATIONS_FOLLOW_UP_TOOL_ID)}
-                  className="min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-mono font-bold border border-[var(--theme-border)] bg-[var(--theme-card)] hover:bg-[var(--theme-hover)] text-[var(--theme-text)] transition-colors flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Layers className="w-3.5 h-3.5 text-sky-500" />
-                  <span>Open in Operations Follow-Up</span>
-                </button>
-              )}
-              {connection.isIttEligible && (
-                <button
-                  type="button"
-                  onClick={() => onOpenTool(ITT_BUS_TEAMS_CONVERTER_TOOL_ID)}
-                  className="min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-mono font-bold border border-sky-500/35 bg-sky-500/15 hover:bg-sky-500/25 text-sky-500 transition-colors flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Bus className="w-3.5 h-3.5" />
-                  <span>Open ITT Bus to Teams</span>
-                </button>
-              )}
             </>
           )}
 

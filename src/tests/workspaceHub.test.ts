@@ -11,7 +11,6 @@ import {
   PAGING_PLACARD_TOOL_ID,
   ACTION_PLAN_TOOL_ID,
   ITT_BUS_TOOL_ID,
-  ITT_BUS_TEAMS_CONVERTER_TOOL_ID,
   GOOGLE_EXCEL_TOOL_ID,
   NOTEBOOK_TEXT_TOOL_ID,
 } from '../components/floating/ToolRegistry';
@@ -19,6 +18,9 @@ import { UserPreferencesStore } from '../utils/userPreferencesStore';
 import { WorkspaceSettingsService, DEFAULT_WORKSPACE_SETTINGS } from '../services/WorkspaceSettingsService';
 import { evaluateSpreadsheetFormula } from '../components/floating/GoogleExcelTool';
 import { ThemeComplianceScanner } from '../utils/themeComplianceScanner';
+
+// Removed feature: the ITT Bus to Teams Converter must never be registered again.
+const REMOVED_CONVERTER_ID = 'itt_bus_teams_converter';
 
 function assert(condition: boolean, message: string) {
   if (!condition) {
@@ -40,23 +42,23 @@ export function runWorkspaceHubTests() {
   assert(
     Boolean(ModuleRegistry.getModule(PAGING_PLACARD_TOOL_ID)) &&
       Boolean(ModuleRegistry.getModule(ACTION_PLAN_TOOL_ID)) &&
-      !ModuleRegistry.getModule(ITT_BUS_TOOL_ID) &&
-      Boolean(ModuleRegistry.getModule(ITT_BUS_TEAMS_CONVERTER_TOOL_ID)) &&
+      Boolean(ModuleRegistry.getModule(ITT_BUS_TOOL_ID)) &&
+      !ModuleRegistry.getModule(REMOVED_CONVERTER_ID) &&
       Boolean(ModuleRegistry.getModule(GOOGLE_EXCEL_TOOL_ID)) &&
       Boolean(ModuleRegistry.getModule(NOTEBOOK_TEXT_TOOL_ID)),
-    'Core tools include ITT Bus to Teams Converter (relocated) and omit redundant ITT Bus entry'
+    'Core tools include Paging Placard, Action Plan, Excel, Notebook, ITT Bus'
   );
   assert(
-    Boolean(ToolRegistry.getTool(ITT_BUS_TEAMS_CONVERTER_TOOL_ID)) &&
-      !ToolRegistry.getTool(ITT_BUS_TOOL_ID) &&
+    !ToolRegistry.getTool(REMOVED_CONVERTER_ID) &&
+      Boolean(ToolRegistry.getTool(ITT_BUS_TOOL_ID)) &&
       Boolean(ToolRegistry.getTool(GOOGLE_EXCEL_TOOL_ID)) &&
       Boolean(ToolRegistry.getTool(NOTEBOOK_TEXT_TOOL_ID)),
-    'ITT Bus to Teams Converter, Excel, and Notebook.text are registered in ToolRegistry'
+    'ITT Bus present in ToolRegistry; Excel and Notebook.text remain'
   );
   assert(
-    DEFAULT_WORKSPACE_SETTINGS.toolOrder.includes(ITT_BUS_TEAMS_CONVERTER_TOOL_ID) &&
-      !DEFAULT_WORKSPACE_SETTINGS.toolOrder.includes(ITT_BUS_TOOL_ID),
-    'Default toolOrder places ITT Bus to Teams Converter in place of legacy ITT Bus'
+    !DEFAULT_WORKSPACE_SETTINGS.toolOrder.includes(REMOVED_CONVERTER_ID) &&
+      DEFAULT_WORKSPACE_SETTINGS.toolOrder.includes(ITT_BUS_TOOL_ID),
+    'ITT Bus removed from default toolOrder'
   );
   assert(
     DEFAULT_WORKSPACE_SETTINGS.hideFromMobileView === false &&
@@ -92,9 +94,9 @@ export function runWorkspaceHubTests() {
   );
   const searchItt = ModuleRegistry.searchModules('ITT');
   assert(
-    searchItt.some((m) => m.id === ITT_BUS_TEAMS_CONVERTER_TOOL_ID) &&
-      !searchItt.some((m) => m.id === ITT_BUS_TOOL_ID),
-    'Instant search locates relocated ITT Bus to Teams Converter module'
+          searchItt.some((m) => m.id === ITT_BUS_TOOL_ID) &&
+      !searchItt.some((m) => m.id === REMOVED_CONVERTER_ID),
+    'ITT Bus removed from module search'
   );
 
   // 4. Per-User Favorites, Recent & Shortcuts Isolation
@@ -104,15 +106,15 @@ export function runWorkspaceHubTests() {
   assert(
     defaultFavsA.includes(PAGING_PLACARD_TOOL_ID) &&
       defaultFavsA.includes(ACTION_PLAN_TOOL_ID) &&
-      defaultFavsA.includes(ITT_BUS_TEAMS_CONVERTER_TOOL_ID) &&
-      !defaultFavsA.includes(ITT_BUS_TOOL_ID),
-    'Default Favorites include Paging Placard, Action Plan, and ITT Bus to Teams Converter'
+      !defaultFavsA.includes(ITT_BUS_TOOL_ID) &&
+      !defaultFavsA.includes(REMOVED_CONVERTER_ID),
+    'Default Favorites include Paging Placard and Action Plan; ITT Bus removed'
   );
 
   // User A customizes Favorites & Recent & Shortcuts (verifies legacy itt_bus migration too)
   UserPreferencesStore.toggleFavoriteModule('nav_arrivals', 'dispatcher_A');
   UserPreferencesStore.recordRecentModule('action_plan', 'dispatcher_A');
-  UserPreferencesStore.recordRecentModule(ITT_BUS_TEAMS_CONVERTER_TOOL_ID, 'dispatcher_A');
+  // ITT Bus removed; no recent module recorded for it
   UserPreferencesStore.recordRecentModule('paging_placard', 'dispatcher_A');
   UserPreferencesStore.setModuleShortcut('ALT+4', 'nav_arrivals', 'dispatcher_A');
 
@@ -122,15 +124,15 @@ export function runWorkspaceHubTests() {
 
   assert(favsA.includes('nav_arrivals'), 'User A pinned nav_arrivals to Favorites');
   assert(
-    recentA.length === 3 && recentA[0].moduleId === 'paging_placard',
+    recentA.length === 2 && recentA[0].moduleId === 'paging_placard',
     'User A recent modules automatically sorted newest-first'
   );
   assert(
     shortcutsA['ALT+1'] === 'paging_placard' &&
       shortcutsA['ALT+2'] === 'action_plan' &&
-      shortcutsA['ALT+3'] === ITT_BUS_TEAMS_CONVERTER_TOOL_ID &&
+      !shortcutsA['ALT+3'] &&
       shortcutsA['ALT+4'] === 'nav_arrivals',
-    'User A shortcuts assign ALT+3 to ITT Bus to Teams Converter and custom ALT+4'
+    'User A shortcuts leave ALT+3 unused and assign custom ALT+4'
   );
 
   // User B remains untouched

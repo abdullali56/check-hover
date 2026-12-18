@@ -10,23 +10,22 @@ export const ACTION_PLAN_TOOL_ID = 'action_plan';
 export const ITT_BUS_TOOL_ID = 'itt_bus';
 export const DXB_OPS_DEVELOPER_TOOL_ID = 'dxb_ops_developer';
 export const OPERATIONS_FOLLOW_UP_TOOL_ID = 'operations_follow_up';
-export const ITT_BUS_TEAMS_CONVERTER_TOOL_ID = 'itt_bus_teams_converter';
+
+export const ITT_BUS_DEFINITION: ToolDefinition = {
+  id: ITT_BUS_TOOL_ID,
+  title: 'ITT Bus Operations',
+  iconName: 'Bus',
+  defaultWidth: 1180,
+  defaultHeight: 820,
+  minWidth: 760,
+  minHeight: 560,
+  enabled: true,
+  allowDuplicate: false,
+  description: 'ITT Bus Operations: dispatch, live movement board, universal search, history.',
+};
 export const DESIGN_MD_STUDIO_TOOL_ID = 'design_md_studio';
 export const GOOGLE_EXCEL_TOOL_ID = 'google_excel';
 export const NOTEBOOK_TEXT_TOOL_ID = 'notebook_text';
-
-export const ITT_BUS_TEAMS_CONVERTER_DEFINITION: ToolDefinition = {
-  id: ITT_BUS_TEAMS_CONVERTER_TOOL_ID,
-  title: 'ITT Bus to Teams Converter',
-  iconName: 'Bus',
-  defaultWidth: 1080,
-  defaultHeight: 780,
-  minWidth: 680,
-  minHeight: 480,
-  enabled: true,
-  allowDuplicate: false,
-  description: 'Convert MACS TI/ALL reports or Action Plan connections into separate, compact Microsoft Teams messages for A, B, C, and Echo gates.',
-};
 
 export const DESIGN_MD_STUDIO_DEFINITION: ToolDefinition = {
   id: DESIGN_MD_STUDIO_TOOL_ID,
@@ -65,19 +64,6 @@ export const ACTION_PLAN_DEFINITION: ToolDefinition = {
   enabled: true,
   allowDuplicate: false,
   description: 'AOCC Action Plan passenger source of truth, connection lifecycle tracking, and flight manifest audits.',
-};
-
-export const ITT_BUS_DEFINITION: ToolDefinition = {
-  id: ITT_BUS_TOOL_ID,
-  title: 'ITT Bus',
-  iconName: 'Bus',
-  defaultWidth: 1080,
-  defaultHeight: 780,
-  minWidth: 740,
-  minHeight: 520,
-  enabled: false,
-  allowDuplicate: false,
-  description: 'Deprecated alias redirected to ITT Bus to Teams Converter.',
 };
 
 export const DXB_OPS_DEVELOPER_DEFINITION: ToolDefinition = {
@@ -138,12 +124,12 @@ export class ToolRegistry {
   private static tools: Map<string, ToolDefinition> = new Map([
     [PAGING_PLACARD_TOOL_ID, PAGING_PLACARD_DEFINITION],
     [ACTION_PLAN_TOOL_ID, ACTION_PLAN_DEFINITION],
-    [ITT_BUS_TEAMS_CONVERTER_TOOL_ID, ITT_BUS_TEAMS_CONVERTER_DEFINITION],
     [GOOGLE_EXCEL_TOOL_ID, GOOGLE_EXCEL_DEFINITION],
     [NOTEBOOK_TEXT_TOOL_ID, NOTEBOOK_TEXT_DEFINITION],
     [OPERATIONS_FOLLOW_UP_TOOL_ID, OPERATIONS_FOLLOW_UP_DEFINITION],
     [DXB_OPS_DEVELOPER_TOOL_ID, DXB_OPS_DEVELOPER_DEFINITION],
     [DESIGN_MD_STUDIO_TOOL_ID, DESIGN_MD_STUDIO_DEFINITION],
+    [ITT_BUS_TOOL_ID, ITT_BUS_DEFINITION],
   ]);
 
   private static listeners = new Set<RegistryListener>();

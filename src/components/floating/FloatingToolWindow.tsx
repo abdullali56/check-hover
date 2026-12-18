@@ -411,12 +411,14 @@ export const FloatingToolWindow: React.FC<FloatingToolWindowProps> = ({
       };
     }
 
+    const safeWidth = Math.max(windowState.width, minWidth);
+    const safeHeight = Math.max(windowState.height, minHeight);
     return {
       position: 'fixed',
       left: `${windowState.x}px`,
       top: `${windowState.y}px`,
-      width: `${windowState.width}px`,
-      height: `${windowState.height}px`,
+      width: `${safeWidth}px`,
+      height: `${safeHeight}px`,
       zIndex: baseZIndex,
       display: windowState.isMinimized ? 'none' : 'flex',
     };
@@ -429,7 +431,7 @@ export const FloatingToolWindow: React.FC<FloatingToolWindowProps> = ({
       ? 'Paging Placard'
       : windowState.toolId === 'action_plan' || windowState.toolId === 'operations_follow_up'
       ? 'Action Plan Table'
-      : windowState.toolId === 'itt_bus' || windowState.toolId === 'itt_bus_teams_converter'
+      : false
       ? 'ITT Bus Panel'
       : windowState.title;
 
@@ -449,7 +451,7 @@ export const FloatingToolWindow: React.FC<FloatingToolWindowProps> = ({
       data-design-name={designToolName}
       data-design-type={designToolType}
       data-design-path={`DXB OPS → Floating Tools → ${designToolName}`}
-      className="flex flex-col bg-[var(--theme-surface)] border-0 sm:border-2 border-[var(--theme-border)] text-[var(--theme-text)] rounded-none sm:rounded-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 select-text outline-none"
+      className="flex flex-col bg-transparent border-0 sm:border-2 border-[var(--theme-border)] text-[var(--theme-text)] rounded-none sm:rounded-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 select-text outline-none"
       role="dialog"
       aria-modal={screenType === 'mobile'}
       aria-label={windowState.title}
@@ -468,7 +470,7 @@ export const FloatingToolWindow: React.FC<FloatingToolWindowProps> = ({
       />
 
       {/* Main Tool Content */}
-      <div className="flex-1 min-h-0 overflow-hidden flex flex-col bg-[var(--theme-surface)]">
+      <div className="flex-1 min-h-0 overflow-hidden flex flex-col bg-transparent">
         {children}
       </div>
 

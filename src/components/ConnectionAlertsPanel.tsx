@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
-import { ConnectionAlertRecord } from '../types/flight';
+import React, { useMemo, useState } from 'react';
+import { ConnectionAlertRecord, DxbRawFlight, ShiftType } from '../types/flight';
 import { resolveArrivalMapping, resolveDepartureMapping } from '../utils/standGateMapping';
 import { useStandGateStore } from '../utils/standGateStore';
-import { cleanGateOrStand, formatFlightNumber } from '../utils/flightUtils';
+import { cleanGateOrStand, formatFlightNumber, getFlightAfterShiftStatus } from '../utils/flightUtils';
+import { normalizeFlightNumber } from '../services/eccOperationsService';
 import { EmptyOrUnavailable } from './EmptyOrUnavailable';
 import { AlertTriangle, ChevronDown, CheckCircle, PlaneTakeoff, PlaneLanding, MapPin } from 'lucide-react';
 import { MobileFontScaleControl } from './MobileFontScaleControl';
@@ -14,6 +15,8 @@ interface ConnectionAlertsPanelProps {
   feedUnavailable?: boolean;
   onRetry?: () => void;
   onQuickMap?: (stand?: string, gate?: string, direction?: 'Arrival' | 'Departure', flightNumber?: string) => void;
+  afterShiftFlights?: DxbRawFlight[];
+  shiftFilter?: ShiftType;
 }
 
 const ConnectionAlertsPanelComponent: React.FC<ConnectionAlertsPanelProps> = ({
@@ -21,7 +24,20 @@ const ConnectionAlertsPanelComponent: React.FC<ConnectionAlertsPanelProps> = ({
   feedUnavailable,
   onRetry,
   onQuickMap,
+  afterShiftFlights = [],
+  shiftFilter = 'CURRENT',
 }) => {
+  const afterShiftByFlight = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const f of afterShiftFlights) {
+      const status = getFlightAfterShiftStatus(f, shiftFilter);
+      if (status.isAfterShift) {
+        map.set(normalizeFlightNumber(f.flightNumber), status.boundaryClock);
+      }
+    }
+    return map;
+  }, [afterShiftFlights, shiftFilter]);
+
   const [displayCount, setDisplayCount] = useState<number>(50);
   const [filterSeverity, setFilterSeverity] = useState<'all' | 'critical' | 'warning' | 'info'>('all');
   const [directionFilter, setDirectionFilter] = useState<'ALL' | 'Departure' | 'Arrival'>('ALL');
@@ -245,15 +261,15 @@ const ConnectionAlertsPanelComponent: React.FC<ConnectionAlertsPanelProps> = ({
           data-design-name="Connection Alerts Table"
           data-design-type="Table"
           data-design-path="DXB OPS → Connections Module → Connection Widget → Connection Alerts Table"
-          className="w-full text-left border-collapse min-w-[850px]"
+          className="w-full text-left border-collapse min-w-[620px]"
         >
           <thead>
             <tr className="border-b text-[11px] uppercase tracking-wider font-semibold font-mono border-[var(--theme-border)] bg-[var(--theme-toolbar)] text-[var(--theme-text-secondary)]">
-              <th className="py-2.5 px-4">Flight</th>
-              <th className="py-2.5 px-4">Alert Type</th>
-              <th className="py-2.5 px-4">Stand &amp; Gate</th>
-              <th className="py-2.5 px-4">Impact / Detail</th>
-              <th className="py-2.5 px-4">Scheduled (GST)</th>
+              <th className="py-2.5 px-2 sm:px-4">Flight</th>
+              <th className="py-2.5 px-2 sm:px-4">Alert Type</th>
+              <th className="py-2.5 px-2 sm:px-4">Stand &amp; Gate</th>
+              <th className="py-2.5 px-2 sm:px-4">Impact / Detail</th>
+              <th className="hidden lg:table-cell py-2.5 px-2 sm:px-4">Scheduled (GST)</th>
             </tr>
           </thead>
           <tbody className="divide-y text-xs font-sans divide-[var(--theme-border)] text-[var(--theme-text)]">
@@ -262,16 +278,22 @@ const ConnectionAlertsPanelComponent: React.FC<ConnectionAlertsPanelProps> = ({
 
               return (
                 <tr key={alert.id} className="hover:bg-[var(--theme-hover)] transition-colors">
-                  <td className="py-2.5 px-4 font-mono font-bold text-[var(--theme-text)] whitespace-nowrap">
-                    <div className="flex items-center gap-2">
+                  <td className="py-2.5 px-2 sm:px-4 font-mono font-bold text-[var(--theme-text)] whitespace-nowrap">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span>{formatFlightNumber(alert.flightNumber)}</span>
                       <span className="text-[10px] text-[var(--theme-text-secondary)] font-normal">({alert.airline})</span>
+                      {afterShiftByFlight.get(normalizeFlightNumber(alert.flightNumber)) && (
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border border-amber-500/40 bg-amber-500/15 text-amber-500 whitespace-nowrap">
+                          {alert.direction === 'Departure' ? 'Departs' : 'Arrives'} after{' '}
+                          {afterShiftByFlight.get(normalizeFlightNumber(alert.flightNumber))}
+                        </span>
+                      )}
                     </div>
                   </td>
-                  <td className="py-2.5 px-4 whitespace-nowrap">
+                  <td className="py-2.5 px-2 sm:px-4 whitespace-nowrap">
                     {getAlertBadge(alert)}
                   </td>
-                  <td className="py-2.5 px-4 font-mono whitespace-nowrap">
+                  <td className="py-2.5 px-2 sm:px-4 font-mono whitespace-nowrap">
                     <div className="flex items-center gap-1.5">
                       {stand && (
                         <span className="px-2 py-0.5 rounded bg-[var(--theme-badge-bg)] text-amber-500 font-bold border border-[var(--theme-border)]">
@@ -301,10 +323,10 @@ const ConnectionAlertsPanelComponent: React.FC<ConnectionAlertsPanelProps> = ({
                       )}
                     </div>
                   </td>
-                  <td className="py-2.5 px-4 text-[var(--theme-text-secondary)]">
+                  <td className="py-2.5 px-2 sm:px-4 text-[var(--theme-text-secondary)]">
                     {alert.detail}
                   </td>
-                  <td className="py-2.5 px-4 font-mono text-[var(--theme-text-secondary)] whitespace-nowrap">
+                  <td className="hidden lg:table-cell py-2.5 px-2 sm:px-4 font-mono text-[var(--theme-text-secondary)] whitespace-nowrap">
                     {alert.time}
                   </td>
                 </tr>
@@ -345,6 +367,12 @@ const ConnectionAlertsPanelComponent: React.FC<ConnectionAlertsPanelProps> = ({
                 </div>
                 <div>{getAlertBadge(alert)}</div>
               </div>
+              {afterShiftByFlight.get(normalizeFlightNumber(alert.flightNumber)) && (
+                <div className="inline-flex px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border border-amber-500/40 bg-amber-500/15 text-amber-500">
+                  {alert.direction === 'Departure' ? 'Departs' : 'Arrives'} after{' '}
+                  {afterShiftByFlight.get(normalizeFlightNumber(alert.flightNumber))}
+                </div>
+              )}
               <div className={`text-[var(--theme-text-secondary)] ${
                 fontScale === 'sm' ? 'text-[11px]' : fontScale === 'lg' ? 'text-sm font-medium' : 'text-xs'
               }`}>{alert.detail}</div>

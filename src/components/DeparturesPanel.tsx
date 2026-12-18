@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { DepartureConcourse, DxbRawFlight } from '../types/flight';
-import { compareFlightCountdown, getActualDepartureTime, getCountdownTierStyle, getFlightCountdown, getGateDisplay, getScheduledDepartureTime, getTerminalDisplay, parseDxbFlightDateTime, formatCustomCountdown, filterCompletedFlights, formatFlightStatusDisplay, getFlightGateConflict, cleanGateOrStand, sortFlightsByCountdown, formatFlightNumber, isCancelledFlight, getCancelledTime } from '../utils/flightUtils';
+import { DepartureConcourse, DxbRawFlight, ShiftType } from '../types/flight';
+import { compareFlightCountdown, getActualDepartureTime, getCountdownTierStyle, getFlightAfterShiftStatus, getFlightCountdown, getGateDisplay, getScheduledDepartureTime, getTerminalDisplay, parseDxbFlightDateTime, formatCustomCountdown, filterCompletedFlights, formatFlightStatusDisplay, getFlightGateConflict, cleanGateOrStand, sortFlightsByCountdown, formatFlightNumber, isCancelledFlight, getCancelledTime } from '../utils/flightUtils';
 import { resolveDepartureMapping } from '../utils/standGateMapping';
 import { StandGateStore, useStandGateStore } from '../utils/standGateStore';
 import { EmptyOrUnavailable } from './EmptyOrUnavailable';
@@ -30,6 +30,7 @@ interface DeparturesPanelProps {
   onToggleHideDeparted?: () => void;
   onQuickMap?: (stand?: string, gate?: string, direction?: 'Arrival' | 'Departure', flightNumber?: string) => void;
   isAoccOverview?: boolean;
+  shiftFilter?: ShiftType;
 }
 
 const DEPARTURE_CONCOURSES: DepartureConcourse[] = ['A', 'B', 'C', 'D', 'Terminal 2'];
@@ -55,6 +56,7 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
   onToggleHideDeparted,
   onQuickMap,
   isAoccOverview = false,
+  shiftFilter = 'CURRENT',
 }) => {
   const store = useStandGateStore();
   const showAutoPlacardWidget = isAoccOverview
@@ -802,7 +804,7 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
         {/* Departure Filters: Concourse & Flight Status */}
         <div className="flex flex-col gap-2 pt-2 border-t text-xs border-[var(--theme-border)]">
           {isAoccOverview && (
-            <button type="button" onClick={toggleOverviewFilters} aria-expanded={overviewFiltersOpen} aria-label="Departure filters" className="min-h-[40px] w-full flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg border border-blue-500/40 bg-blue-500/10 text-xs text-[var(--theme-text)] hover:bg-blue-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 cursor-pointer">
+            <button type="button" onClick={toggleOverviewFilters} aria-expanded={overviewFiltersOpen} aria-label="Departure filters" className="min-h-[36px] w-full sm:w-auto sm:self-start max-w-full flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-blue-500/40 bg-blue-500/10 text-xs text-[var(--theme-text)] hover:bg-blue-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 cursor-pointer">
               <span>Concourse: <strong>{showLoadedOnly ? 'Loaded' : selectedConcourses.length===0 ? `All (${activeFlights.length})` : selectedConcourses.map((c)=>concourseLabel(c)).join(', ')}</strong> · Status: <strong>{selectedStatuses.length===0 ? `All (${activeFlights.length})` : selectedStatuses.join(', ')}</strong></span>
               <span className="font-semibold text-blue-600 shrink-0">{overviewFiltersOpen ? 'Hide filters ⌃' : 'Change filters ⌄'}</span>
             </button>
@@ -1144,11 +1146,14 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
             <tr className="border-b text-[11px] uppercase tracking-wider font-semibold font-mono border-[var(--theme-border)] bg-[var(--theme-toolbar)] text-[var(--theme-text-secondary)]">
               <th
                 onClick={() => toggleSort('flight')}
-                className="py-2 px-2.5 cursor-pointer hover:text-amber-500 transition-colors w-[115px]"
+                className="py-2 px-2.5 cursor-pointer hover:text-amber-500 transition-colors w-[125px]"
               >
                 <div className="flex items-center gap-1">
-                  Flight / Airline
-                  <ArrowUpDown className="w-3 h-3 text-[var(--theme-text-secondary)]" />
+                  <span className="flex flex-col leading-tight whitespace-nowrap">
+                    <span>Flight</span>
+                    <span>Airline</span>
+                  </span>
+                  <ArrowUpDown className="w-3 h-3 shrink-0 text-[var(--theme-text-secondary)]" />
                 </div>
               </th>
               <th
@@ -1433,6 +1438,21 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
                           <span>{countdownText}</span>
                         </span>
                       </div>
+                      {(() => {
+                        const afterShift = getFlightAfterShiftStatus(flight, shiftFilter);
+                        if (!afterShift.isAfterShift) return null;
+                        return (
+                          <div className="mt-0.5">
+                            <span
+                              title={afterShift.message}
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border border-amber-500/40 bg-amber-500/15 text-amber-500 whitespace-nowrap"
+                            >
+                              <Clock className="w-2.5 h-2.5 shrink-0" />
+                              <span>Departs after {afterShift.boundaryClock}</span>
+                            </span>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </td>
 

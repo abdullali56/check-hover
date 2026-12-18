@@ -13,13 +13,12 @@ import {
 import {
   PAGING_PLACARD_TOOL_ID,
   ACTION_PLAN_TOOL_ID,
-  ITT_BUS_TOOL_ID,
-  ITT_BUS_TEAMS_CONVERTER_TOOL_ID,
   DXB_OPS_DEVELOPER_TOOL_ID,
   OPERATIONS_FOLLOW_UP_TOOL_ID,
   DESIGN_MD_STUDIO_TOOL_ID,
   GOOGLE_EXCEL_TOOL_ID,
   NOTEBOOK_TEXT_TOOL_ID,
+  ITT_BUS_TOOL_ID,
 } from '../components/floating/ToolRegistry';
 import { broadcastPlacardStylingChanged } from '../utils/liveFlightsStore';
 
@@ -30,9 +29,9 @@ export const DEFAULT_WORKSPACE_SETTINGS: FloatingWorkspaceSettings = {
   toolOrder: [
     PAGING_PLACARD_TOOL_ID,
     ACTION_PLAN_TOOL_ID,
-    ITT_BUS_TEAMS_CONVERTER_TOOL_ID,
     GOOGLE_EXCEL_TOOL_ID,
     NOTEBOOK_TEXT_TOOL_ID,
+    ITT_BUS_TOOL_ID,
     OPERATIONS_FOLLOW_UP_TOOL_ID,
     DESIGN_MD_STUDIO_TOOL_ID,
     'quick_map',
@@ -41,9 +40,9 @@ export const DEFAULT_WORKSPACE_SETTINGS: FloatingWorkspaceSettings = {
   enabledTools: {
     [PAGING_PLACARD_TOOL_ID]: true,
     [ACTION_PLAN_TOOL_ID]: true,
-    [ITT_BUS_TEAMS_CONVERTER_TOOL_ID]: true,
     [GOOGLE_EXCEL_TOOL_ID]: true,
     [NOTEBOOK_TEXT_TOOL_ID]: true,
+    [ITT_BUS_TOOL_ID]: true,
     [OPERATIONS_FOLLOW_UP_TOOL_ID]: true,
     [DESIGN_MD_STUDIO_TOOL_ID]: true,
     [DXB_OPS_DEVELOPER_TOOL_ID]: true,
@@ -68,20 +67,12 @@ export class WorkspaceSettingsService {
         const rawOrder: string[] = Array.isArray(parsed.toolOrder)
           ? parsed.toolOrder
           : DEFAULT_WORKSPACE_SETTINGS.toolOrder;
-        const migratedOrder = rawOrder.map((id) =>
-          id === ITT_BUS_TOOL_ID ? ITT_BUS_TEAMS_CONVERTER_TOOL_ID : id
-        );
+        const migratedOrder = rawOrder;
         // Append any newly added default tools missing from older saved order
         const mergedOrder = Array.from(
           new Set([...migratedOrder, ...DEFAULT_WORKSPACE_SETTINGS.toolOrder])
         );
         const rawEnabled = { ...(parsed.enabledTools || {}) };
-        if (ITT_BUS_TOOL_ID in rawEnabled) {
-          if (!(ITT_BUS_TEAMS_CONVERTER_TOOL_ID in rawEnabled)) {
-            rawEnabled[ITT_BUS_TEAMS_CONVERTER_TOOL_ID] = rawEnabled[ITT_BUS_TOOL_ID];
-          }
-          delete rawEnabled[ITT_BUS_TOOL_ID];
-        }
         return {
           ...DEFAULT_WORKSPACE_SETTINGS,
           ...parsed,

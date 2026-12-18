@@ -13,6 +13,15 @@ import React, {
 import { useDXBTheme } from '../../utils/themeSystem';
 import { getGlobalLiveFlights } from '../../utils/liveFlightsStore';
 import { ECCOperationsService } from '../../services/eccOperationsService';
+import { IttBusTripStore } from '../../utils/ittBusTripStore';
+import {
+  buildArrivalSync,
+  DEFAULT_ARRIVAL_SYNC_FILTERS,
+  type ArrivalSyncFilters,
+  type SyncAirlineFilter,
+  type SyncShiftFilter,
+  type SyncStatusFilter,
+} from '../../utils/arrivalBusSync';
 import {
   CellCoord,
   CellData,
@@ -66,6 +75,12 @@ import {
   updateSheetTabColor,
   validateCellValue,
 } from '../../services/spreadsheetWorkbookService';
+import {
+  consumePendingIttBusSheet,
+  ITT_BUS_EXCEL_SHEET_NAME,
+  subscribeIttBusSheet,
+  type IttBusExcelSheet,
+} from '../../utils/ittBusExcelBridge';
 import {
   exportWorkbookToXlsxBuffer,
   importWorkbookFromDelimitedText,
@@ -126,6 +141,7 @@ import {
   EyeOff,
   Eye,
   Trash2,
+  Printer,
 } from 'lucide-react';
 
 // Re-export formula helpers cleanly so existing imports & workspaceHub.test.ts stay intact
@@ -214,9 +230,16 @@ export const GoogleExcelTool: React.FC<GoogleExcelToolProps> = ({
   const [saveAsName, setSaveAsName] = useState<string>(initialDraft.workbook.name);
   const [commentModal, setCommentModal] = useState<{ key: string; text: string } | null>(null);
   const [filterPopoverCol, setFilterPopoverCol] = useState<number | null>(null);
+  const [showSyncPopover, setShowSyncPopover] = useState<boolean>(false);
+  const [syncPopoverPos, setSyncPopoverPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const syncBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [syncFilters, setSyncFilters] = useState<ArrivalSyncFilters>(DEFAULT_ARRIVAL_SYNC_FILTERS);
 
   // Context menus (cell + sheet tab)
   const [cellContextMenu, setCellContextMenu] = useState<{ x: number; y: number; row: number; col: number } | null>(null);
+  const [ittDetailOpen, setIttDetailOpen] = useState<boolean>(false);
+  const [ittSearch, setIttSearch] = useState<string>('');
+  const [ittCopied, setIttCopied] = useState<string>('');
   const [sheetMenu, setSheetMenu] = useState<{ sheetId: string; x: number; y: number } | null>(null);
   const [renamingSheetId, setRenamingSheetId] = useState<string | null>(null);
   const [renameSheetDraft, setRenameSheetDraft] = useState<string>('');
@@ -297,6 +320,62 @@ export const GoogleExcelTool: React.FC<GoogleExcelToolProps> = ({
     },
     []
   );
+
+  // ITT Bus sends its sheet when the operator clears the ITT Bus window.
+  // The ITT BUS sheet is replaced on each send; other sheets stay as they are.
+  const applyIttBusExcelSheet = useCallback(
+    (payload: IttBusExcelSheet) => {
+      const columns = Array.isArray(payload.columns) ? payload.columns : [];
+      const rows = Array.isArray(payload.rows) ? payload.rows : [];
+      if (columns.length === 0) return;
+      const cells: Record<string, CellData> = {};
+      columns.forEach((title, index) => {
+        cells[cellKey(index, 0)] = { raw: title, style: { bold: true, tint: 'emerald', align: 'center' } };
+      });
+      rows.forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          if (value) cells[cellKey(colIndex, rowIndex + 1)] = { raw: value };
+        });
+      });
+      const neededRows = Math.max(DEFAULT_ROWS, rows.length + 10);
+      const neededCols = Math.max(DEFAULT_COLS, columns.length);
+      applyWorkbookChange((wb) => {
+        const existing = wb.sheets.find((sheet) => sheet.name === ITT_BUS_EXCEL_SHEET_NAME);
+        if (existing) {
+          return {
+            ...wb,
+            activeSheetId: existing.id,
+            sheets: wb.sheets.map((sheet) =>
+              sheet.id === existing.id
+                ? {
+                    ...sheet,
+                    cells,
+                    rowCount: Math.max(sheet.rowCount, neededRows),
+                    colCount: Math.max(sheet.colCount, neededCols),
+                  }
+                : sheet
+            ),
+          };
+        }
+        const created = createBlankSheet(ITT_BUS_EXCEL_SHEET_NAME, 'sheet-itt-bus', neededRows, neededCols);
+        return {
+          ...wb,
+          activeSheetId: created.id,
+          sheets: [...wb.sheets, { ...created, cells, frozenRows: 1 }],
+        };
+      });
+      notify(
+        `ITT Bus: ${rows.length} row${rows.length === 1 ? '' : 's'} loaded into the ${ITT_BUS_EXCEL_SHEET_NAME} sheet.`
+      );
+    },
+    [applyWorkbookChange, notify]
+  );
+
+  useEffect(() => {
+    const pending = consumePendingIttBusSheet();
+    if (pending) applyIttBusExcelSheet(pending);
+    return subscribeIttBusSheet(applyIttBusExcelSheet);
+  }, [applyIttBusExcelSheet]);
 
   const handleUndo = useCallback(() => {
     setHistoryPast((past) => {
@@ -443,16 +522,30 @@ export const GoogleExcelTool: React.FC<GoogleExcelToolProps> = ({
       }
     }
 
+    const ittQuery =
+      activeSheet.name === ITT_BUS_EXCEL_SHEET_NAME ? ittSearch.trim().toLowerCase() : '';
     const vRows: number[] = [];
     for (let r = 0; r < activeSheet.rowCount; r++) {
-      if (!hiddenRSet.has(r) && !filteredOut.has(r)) vRows.push(r);
+      if (hiddenRSet.has(r) || filteredOut.has(r)) continue;
+      if (ittQuery && r > 0) {
+        let hit = false;
+        for (let c = 0; c < activeSheet.colCount; c++) {
+          const raw = String(activeSheet.cells[cellKey(c, r)]?.raw ?? '').toLowerCase();
+          if (raw.includes(ittQuery)) {
+            hit = true;
+            break;
+          }
+        }
+        if (!hit) continue;
+      }
+      vRows.push(r);
     }
     const vCols: number[] = [];
     for (let c = 0; c < activeSheet.colCount; c++) {
       if (!hiddenCSet.has(c)) vCols.push(c);
     }
     return { visibleRows: vRows, visibleCols: vCols, filteredOutRows: filteredOut };
-  }, [activeSheet, formulaEngine]);
+  }, [activeSheet, formulaEngine, ittSearch]);
 
   // Duplicate highlighting across active range (if toggled) or conditional duplicate rules
   const duplicateKeys = useMemo(() => {
@@ -952,40 +1045,94 @@ export const GoogleExcelTool: React.FC<GoogleExcelToolProps> = ({
   };
 
   // Explicit operational snapshot imports (kept ephemeral in session memory, excluded from localStorage)
-  const handleSyncLiveFlightsSnapshot = () => {
-    const flights = getGlobalLiveFlights();
+  const handleSyncLiveFlightsSnapshot = async () => {
+    // Read the full live feed from the server. The in-page store can hold a
+    // smaller snapshot without actual arrival times, which made Arrived = 0.
+    let flights = getGlobalLiveFlights();
+    try {
+      const res = await fetch('/api/live-flights', { headers: { 'Cache-Control': 'no-store' } });
+      const data = await res.json();
+      if (data?.success && Array.isArray(data?.flights) && data.flights.length > 0) {
+        flights = data.flights;
+      }
+    } catch {
+      // Keep the in-page store as a fallback when the server does not answer.
+    }
     if (!flights || flights.length === 0) {
       notify('No live AODB flights loaded yet.', 'warn');
       return;
     }
-    const headers = ['Flight', 'Dir', 'Airline', 'Origin', 'Dest', 'Sched', 'Est/Act', 'Gate', 'Stand', 'Status'];
+    const trips = IttBusTripStore.getSnapshot();
+    const { rows, summary } = buildArrivalSync(flights, trips, syncFilters);
+    const airlineLabel = syncFilters.airline === 'BOTH' ? 'EK + FZ' : syncFilters.airline;
+    const areaLabel = syncFilters.remoteOnly ? 'Remote arrivals only' : 'All arrivals';
+    const statusLabel =
+      syncFilters.status === 'ARRIVED'
+        ? 'Arrived'
+        : syncFilters.status === 'WILL_ARRIVE'
+        ? 'Will arrive'
+        : 'All statuses';
+    const shiftLabel =
+      syncFilters.shift === 'MORNING' ? 'Morning (05:00-17:00 GST)' : 'Night (17:00-05:00 GST)';
     const cells: Record<string, CellData> = {};
+
+    cells[cellKey(0, 0)] = { raw: 'ARRIVAL BUS SYNC', style: { bold: true, tint: 'sky' } };
+    cells[cellKey(1, 0)] = { raw: `Airline: ${airlineLabel}` };
+    cells[cellKey(2, 0)] = { raw: `Area: ${areaLabel}` };
+    cells[cellKey(3, 0)] = { raw: `Status: ${statusLabel}` };
+    cells[cellKey(4, 0)] = { raw: `Shift: ${shiftLabel}` };
+
+    const summaryCells: [string, string][] = [
+      ['TOTAL', String(summary.total)],
+      ['ARRIVED', String(summary.arrived)],
+      ['WILL ARRIVE', String(summary.willArrive)],
+      ['EK ARRIVED', String(summary.ekArrived)],
+      ['EK WILL ARRIVE', String(summary.ekWillArrive)],
+      ['FZ ARRIVED', String(summary.fzArrived)],
+      ['FZ WILL ARRIVE', String(summary.fzWillArrive)],
+    ];
+    summaryCells.forEach(([label, value], i) => {
+      cells[cellKey(i * 2, 1)] = { raw: label, style: { bold: true, tint: 'amber', align: 'center' } };
+      cells[cellKey(i * 2 + 1, 1)] = { raw: value, style: { bold: true, align: 'center' } };
+    });
+
+    const headerRow = 3;
+    const headers = [
+      'DATE',
+      'FLIGHT NO',
+      'AIRLINE',
+      'ORIGIN',
+      'SCHED',
+      'EST/ACT',
+      'STAND',
+      'GATE',
+      'STATUS',
+      'FIRST BUS',
+      'LAST BUS',
+      'BUSES',
+    ];
     headers.forEach((h, c) => {
-      cells[cellKey(c, 0)] = {
+      cells[cellKey(c, headerRow)] = {
         raw: h,
         style: { bold: true, tint: 'sky', align: 'center' },
       };
     });
-    const slice = flights.slice(0, 80);
-    const fmt = (t?: string) => (t && t.includes('T') ? t.substring(11, 16) : t || '');
-    slice.forEach((f, i) => {
-      const r = i + 1;
-      const sched = f.arrivalDepartureFlag === 'A' ? f.scheduledOnblockTime : f.scheduledoffblockTime;
-      const est =
-        f.arrivalDepartureFlag === 'A'
-          ? f.actualOnBlockTime || f.estimatedOnBlockTime
-          : f.actualOffBlockTime || f.estimatedOffBlockTime;
+
+    rows.forEach((row, i) => {
+      const r = headerRow + 1 + i;
       const vals = [
-        f.flightNumber || '',
-        f.arrivalDepartureFlag || '',
-        f.airlineCode_iata || '',
-        f.origin_iata || 'DXB',
-        f.destination_iata || 'DXB',
-        fmt(sched),
-        fmt(est),
-        f.gateNumber || '',
-        f.aircraftParkingPosition || '',
-        f.flightStatus || '',
+        row.date,
+        row.flightNo,
+        row.airline,
+        row.origin,
+        row.sched,
+        row.estOrAct,
+        row.stand,
+        row.gate,
+        row.status,
+        row.firstBus,
+        row.lastBus,
+        row.busCount > 0 ? String(row.busCount) : '',
       ];
       vals.forEach((v, c) => {
         if (v) cells[cellKey(c, r)] = { raw: v };
@@ -993,9 +1140,9 @@ export const GoogleExcelTool: React.FC<GoogleExcelToolProps> = ({
     });
 
     const newSheet: SheetModel = {
-      ...createBlankSheet(`AODB Snapshot (${slice.length})`, `sheet-aodb-${Date.now()}`, Math.max(DEFAULT_ROWS, slice.length + 10), DEFAULT_COLS),
+      ...createBlankSheet(`Arrivals Sync (${rows.length})`, `sheet-arrivals-${Date.now()}`, Math.max(DEFAULT_ROWS, headerRow + rows.length + 12), DEFAULT_COLS),
       cells,
-      frozenRows: 1,
+      frozenRows: headerRow + 1,
       ephemeralOperationalSnapshot: true,
     };
     applyWorkbookChange((wb) => ({
@@ -1003,7 +1150,55 @@ export const GoogleExcelTool: React.FC<GoogleExcelToolProps> = ({
       activeSheetId: newSheet.id,
       sheets: [...wb.sheets, newSheet],
     }));
-    notify(`Loaded ${slice.length} live AODB flights into session-only snapshot tab.`);
+    setShowSyncPopover(false);
+    notify(`Synced ${summary.total} arrivals (${summary.arrived} arrived, ${summary.willArrive} will arrive).`);
+  };
+
+  const handlePrintSheet = () => {
+    if (!activeSheet) return;
+    const cols = visibleCols;
+    const rows = visibleRows.filter((r) =>
+      cols.some((c) => String(formulaEngine.evaluateCell(activeSheet.id, cellKey(c, r)).display ?? '').trim() !== '')
+    );
+    const title = `${workbook.name} - ${activeSheet.name}`;
+    const headHtml = cols
+      .map((c) => `<th>${colIndexToLabel(c)}</th>`)
+      .join('');
+    const bodyHtml = rows
+      .map((r) => {
+        const tds = cols
+          .map((c) => {
+            const val = formulaEngine.evaluateCell(activeSheet.id, cellKey(c, r)).display;
+            return `<td>${String(val ?? '')
+              .replace(/&/g, '&amp;')
+              .replace(/</g, '&lt;')
+              .replace(/>/g, '&gt;')}</td>`;
+          })
+          .join('');
+        return `<tr>${tds}</tr>`;
+      })
+      .join('');
+    const html = `<!doctype html><html><head><meta charset="utf-8"/><title>${title.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</title>
+<style>
+  @page { size: A4 landscape; margin: 10mm; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #111; margin: 0; padding: 12px; }
+  h1 { font-size: 14px; margin: 0 0 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 10px; }
+  th, td { border: 1px solid #999; padding: 3px 5px; text-align: left; vertical-align: top; }
+  th { background: #e5e7eb; font-weight: bold; }
+  tr { page-break-inside: avoid; }
+</style></head><body><h1>${title.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</h1>
+<table><thead><tr><th></th>${headHtml}</tr></thead><tbody>${bodyHtml}</tbody></table>
+<script>window.onload = function(){ window.focus(); window.print(); };</script>
+</body></html>`;
+    const w = window.open('', '_blank', 'width=1100,height=800');
+    if (!w) {
+      notify('Print window was blocked by the browser.', 'warn');
+      return;
+    }
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
   };
 
   const handleImportActionPlanSnapshot = () => {
@@ -1148,6 +1343,83 @@ export const GoogleExcelTool: React.FC<GoogleExcelToolProps> = ({
 
   const activeCellData = activeSheet.cells[activeCellKey];
   const activeStyle = activeCellData?.style || {};
+
+  const copyIttDetail = (part: 'all' | 'inbound' | 'outbound') => {
+    if (!ittBusRowDetail) return;
+    const d = ittBusRowDetail;
+    const inbound = [
+      `BUS NO: ${d.busNo || '—'}`,
+      `INBOUND FLIGHT`,
+      `Flight: ${d.inboundFlight || '—'}`,
+      `STA: ${d.sta || '—'}`,
+      `Arrival location: ${d.arrivalLocation || '—'}`,
+      `Arrival gate: ${d.arrGate || '—'}`,
+    ].join('\n');
+    const outbound = [
+      `OUTBOUND FLIGHT`,
+      `Flight: ${d.outboundFlight || '—'}`,
+      `Destination: ${d.destination || '—'}`,
+      `ETD: ${d.etd || '—'}`,
+      `Departure gate: ${d.depGate || '—'}`,
+      `Route: ${d.route || '—'}`,
+      `Status: ${d.status || '—'}`,
+      `PAX: ${d.pax || '—'}`,
+      `Escort: ${d.escort || '—'}`,
+      `MCT (min): ${d.mct || '—'}`,
+      `Min left to departure: ${d.remaining || '—'}`,
+      `Released at: ${d.releasedAt || '—'}`,
+      `Auto arrival: ${d.arrivedAt || '—'}`,
+      `RTT (min): ${d.rtt || '—'}`,
+      `Remarks: ${d.notes || '—'}`,
+    ].join('\n');
+    const text = part === 'inbound' ? inbound : part === 'outbound' ? outbound : `${inbound}\n\n${outbound}`;
+    const done = () => {
+      setIttCopied(part);
+      window.setTimeout(() => setIttCopied(''), 1600);
+    };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(done);
+    } else {
+      done();
+    }
+  };
+
+  // ITT BUS row detail: show inbound and outbound flight details for the clicked row.
+  const ittBusRowDetail = (() => {
+    if (activeSheet.name !== ITT_BUS_EXCEL_SHEET_NAME) return null;
+    const row = activeRange.sRow;
+    if (row <= 0) return null;
+    const cell = (col: number) => String(activeSheet.cells[cellKey(col, row)]?.raw ?? '').trim();
+    const flightText = cell(3);
+    if (!flightText) return null;
+    const parts = flightText.split('+').map((p) => p.trim()).filter(Boolean);
+    const inboundFlight = parts.length > 1 ? parts[0] : '';
+    const outboundFlight = parts.length > 1 ? parts.slice(1).join('+') : parts[0] || '';
+    const staEtd = cell(9).split('/').map((p) => p.trim());
+    const hasSplit = staEtd.length === 2;
+    return {
+      row,
+      busNo: cell(0),
+      inboundFlight,
+      outboundFlight,
+      destination: cell(2),
+      arrGate: cell(5),
+      depGate: cell(6),
+      route: cell(7),
+      pax: cell(8),
+      sta: hasSplit ? staEtd[0] : cell(9),
+      etd: hasSplit ? staEtd[1] : '',
+      escort: cell(10),
+      notes: cell(11),
+      arrivalLocation: cell(12),
+      mct: cell(4),
+      remaining: cell(17),
+      status: cell(14),
+      releasedAt: cell(1),
+      arrivedAt: cell(16),
+      rtt: cell(15),
+    };
+  })();
   const activeRawValue = editingCell === activeCellKey ? editDraft : activeCellData?.raw ?? '';
   const activeEval = formulaEngine.evaluateCell(activeSheet.id, activeCellKey);
 
@@ -1527,6 +1799,9 @@ export const GoogleExcelTool: React.FC<GoogleExcelToolProps> = ({
               extraRanges: [],
               mode: 'cell',
             });
+            if (activeSheet.name === ITT_BUS_EXCEL_SHEET_NAME && r > 0) {
+              setIttDetailOpen(true);
+            }
           }
         }}
         onMouseEnter={() => {
@@ -1816,6 +2091,16 @@ export const GoogleExcelTool: React.FC<GoogleExcelToolProps> = ({
                   type="button"
                   onClick={() => {
                     setShowFileMenu(false);
+                    handlePrintSheet();
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-[var(--theme-hover)] flex items-center gap-2 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5 text-sky-500" /> Print Active Sheet
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowFileMenu(false);
                     setShowCompatModal(true);
                   }}
                   className="w-full px-3 py-1.5 text-left hover:bg-[var(--theme-hover)] flex items-center gap-2 cursor-pointer"
@@ -1826,15 +2111,91 @@ export const GoogleExcelTool: React.FC<GoogleExcelToolProps> = ({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={handleSyncLiveFlightsSnapshot}
-            className="px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-500 text-[11px] font-mono font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
-            title="Import live AODB snapshot into a separate session-only sheet"
-          >
-            <Plane className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Sync Flights</span>
-          </button>
+          <div className="relative">
+            <button
+              ref={syncBtnRef}
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowFileMenu(false);
+                const rect = e.currentTarget.getBoundingClientRect();
+                const width = 256;
+                const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+                setSyncPopoverPos({ top: rect.bottom + 4, left });
+                setShowSyncPopover((v) => !v);
+              }}
+              className="px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-500 text-[11px] font-mono font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              title="Sync live arrivals using the selected filters"
+            >
+              <Plane className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Sync Flights</span>
+            </button>
+            {showSyncPopover && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{ top: syncPopoverPos.top, left: syncPopoverPos.left }}
+                className="fixed w-64 max-h-[70vh] overflow-y-auto bg-[var(--theme-modal)] border border-[var(--theme-border)] rounded-xl shadow-2xl z-[9999] p-3 text-[11px] font-mono space-y-2"
+              >
+                <div className="font-bold text-sky-500">Sync Flights - Filters</div>
+                <label className="block space-y-1">
+                  <span className="text-[var(--theme-text-secondary)]">Airline</span>
+                  <select
+                    value={syncFilters.airline}
+                    onChange={(e) =>
+                      setSyncFilters((f) => ({ ...f, airline: e.target.value as SyncAirlineFilter }))
+                    }
+                    className="w-full px-2 py-1 rounded border border-[var(--theme-border)] bg-[var(--theme-card-secondary)] text-[11px]"
+                  >
+                    <option value="BOTH">EK + FZ (Both)</option>
+                    <option value="EK">EK only</option>
+                    <option value="FZ">FZ only</option>
+                  </select>
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[var(--theme-text-secondary)]">Flight status</span>
+                  <select
+                    value={syncFilters.status}
+                    onChange={(e) =>
+                      setSyncFilters((f) => ({ ...f, status: e.target.value as SyncStatusFilter }))
+                    }
+                    className="w-full px-2 py-1 rounded border border-[var(--theme-border)] bg-[var(--theme-card-secondary)] text-[11px]"
+                  >
+                    <option value="ALL">Arrived + Will arrive</option>
+                    <option value="ARRIVED">Arrived only</option>
+                    <option value="WILL_ARRIVE">Will arrive only</option>
+                  </select>
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[var(--theme-text-secondary)]">Shift</span>
+                  <select
+                    value={syncFilters.shift}
+                    onChange={(e) =>
+                      setSyncFilters((f) => ({ ...f, shift: e.target.value as SyncShiftFilter }))
+                    }
+                    className="w-full px-2 py-1 rounded border border-[var(--theme-border)] bg-[var(--theme-card-secondary)] text-[11px]"
+                  >
+                    <option value="MORNING">Morning (05:00-17:00)</option>
+                    <option value="NIGHT">Night (17:00-05:00)</option>
+                  </select>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={syncFilters.remoteOnly}
+                    onChange={(e) => setSyncFilters((f) => ({ ...f, remoteOnly: e.target.checked }))}
+                  />
+                  <span>Remote arrivals only</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={handleSyncLiveFlightsSnapshot}
+                  className="w-full px-2 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold cursor-pointer"
+                >
+                  Sync Now
+                </button>
+              </div>
+            )}
+          </div>
 
           <button
             type="button"
@@ -1864,6 +2225,16 @@ export const GoogleExcelTool: React.FC<GoogleExcelToolProps> = ({
           >
             <Download className="w-3.5 h-3.5" />
             <span>.XLSX</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handlePrintSheet}
+            className="px-2 py-1 rounded-lg bg-[var(--theme-card-secondary)] hover:bg-[var(--theme-hover)] border border-[var(--theme-border)] text-[11px] font-mono font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            title="Print the current sheet"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">Print</span>
           </button>
 
           <button
@@ -2443,6 +2814,144 @@ export const GoogleExcelTool: React.FC<GoogleExcelToolProps> = ({
           <button type="button" onClick={() => setStatusBanner(null)} className="cursor-pointer">
             <X className="w-3.5 h-3.5" />
           </button>
+        </div>
+      )}
+
+      {/* ITT BUS search bar: filters the visible rows only */}
+      {activeSheet.name === ITT_BUS_EXCEL_SHEET_NAME && (
+        <div className="px-3 py-1.5 bg-[var(--theme-card)] border-b border-[var(--theme-border)] flex flex-wrap items-center gap-2 text-xs shrink-0">
+          <label className="flex items-center gap-1.5 text-[var(--theme-text-secondary)]">
+            <span>Search</span>
+            <input
+              type="search"
+              value={ittSearch}
+              onChange={(e) => setIttSearch(e.target.value)}
+              placeholder="Flight, city, gate, escort, status..."
+              aria-label="Search ITT BUS rows"
+              className="w-64 min-h-[30px] px-2 py-1 rounded-lg bg-[var(--theme-input)] border border-[var(--theme-border)] text-[var(--theme-text)] focus:border-amber-500 focus:outline-none"
+            />
+          </label>
+          <span className="text-[var(--theme-text-secondary)] tabular-nums">
+            {Math.max(0, visibleRows.length - 1)} match{Math.max(0, visibleRows.length - 1) === 1 ? '' : 'es'}
+          </span>
+          {ittSearch.trim() && (
+            <button
+              type="button"
+              onClick={() => setIttSearch('')}
+              className="min-h-[30px] px-2.5 py-1 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg)] text-[var(--theme-text)] font-bold cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-500"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* ITT BUS row detail panel: opens when a row is clicked */}
+      {ittDetailOpen && ittBusRowDetail && (
+        <div className="fixed inset-0 z-[100000] bg-[var(--theme-overlay)] flex items-center justify-center p-4" onClick={() => setIttDetailOpen(false)}>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Flight details for row ${ittBusRowDetail.row + 1}`}
+          onClick={(e) => e.stopPropagation()}
+          className="w-full max-w-3xl max-h-[85vh] overflow-y-auto rounded-2xl border-2 border-[var(--theme-border)] bg-[var(--theme-modal)] shadow-2xl text-xs"
+        >
+          <div className="px-3 py-2 border-b border-[var(--theme-border)] bg-[var(--theme-toolbar)] flex items-center justify-between gap-2">
+            <span className="font-bold text-[var(--theme-text)]">
+              Flight details · Row {ittBusRowDetail.row + 1} · {ittBusRowDetail.inboundFlight ? `${ittBusRowDetail.inboundFlight} → ${ittBusRowDetail.outboundFlight}` : ittBusRowDetail.outboundFlight}
+            </span>
+            <button
+              type="button"
+              onClick={() => setIttDetailOpen(false)}
+              aria-label="Close flight details"
+              className="min-h-[32px] px-3 py-1 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-card)] text-[var(--theme-text)] font-bold cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-500"
+            >
+              Close
+            </button>
+          </div>
+          <div className="px-3 py-2 border-b border-[var(--theme-border)] flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => copyIttDetail('all')}
+              className="min-h-[32px] px-3 py-1 rounded-lg bg-amber-500 text-[var(--theme-on-accent)] font-bold cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-700"
+            >
+              Copy all details
+            </button>
+            <button
+              type="button"
+              onClick={() => copyIttDetail('inbound')}
+              className="min-h-[32px] px-3 py-1 rounded-lg border border-amber-500/50 bg-amber-500/10 text-[var(--theme-text)] font-bold cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-500"
+            >
+              Copy inbound
+            </button>
+            <button
+              type="button"
+              onClick={() => copyIttDetail('outbound')}
+              className="min-h-[32px] px-3 py-1 rounded-lg border border-sky-500/50 bg-sky-500/10 text-[var(--theme-text)] font-bold cursor-pointer focus-visible:outline-2 focus-visible:outline-sky-500"
+            >
+              Copy outbound
+            </button>
+            {ittCopied && (
+              <span role="status" aria-live="polite" className="text-[11px] font-bold text-emerald-500">
+                Copied
+              </span>
+            )}
+          </div>
+          <div className="p-3 grid grid-cols-1 md:grid-cols-2 gap-2">
+          <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 space-y-1">
+            <p className="font-bold text-amber-500">INBOUND FLIGHT</p>
+            {ittBusRowDetail.inboundFlight ? (
+              <div className="grid grid-cols-2 gap-x-2 gap-y-0.5">
+                <span className="text-[var(--theme-text-secondary)]">Flight</span>
+                <span className="font-bold text-[var(--theme-text)]">{ittBusRowDetail.inboundFlight}</span>
+                <span className="text-[var(--theme-text-secondary)]">STA</span>
+                <span className="text-[var(--theme-text)]">{ittBusRowDetail.sta || '—'}</span>
+                <span className="text-[var(--theme-text-secondary)]">Arrival location</span>
+                <span className="text-[var(--theme-text)]">{ittBusRowDetail.arrivalLocation || '—'}</span>
+                <span className="text-[var(--theme-text-secondary)]">Arrival gate</span>
+                <span className="text-[var(--theme-text)]">{ittBusRowDetail.arrGate || '—'}</span>
+              </div>
+            ) : (
+              <p className="text-[var(--theme-text-secondary)]">No inbound flight on this row.</p>
+            )}
+          </div>
+          <div className="rounded-lg border border-sky-500/40 bg-sky-500/10 p-2 space-y-1">
+            <p className="font-bold text-sky-500">OUTBOUND FLIGHT</p>
+            <div className="grid grid-cols-2 gap-x-2 gap-y-0.5">
+              <span className="text-[var(--theme-text-secondary)]">Flight</span>
+              <span className="font-bold text-[var(--theme-text)]">{ittBusRowDetail.outboundFlight || '—'}</span>
+              <span className="text-[var(--theme-text-secondary)]">Destination</span>
+              <span className="text-[var(--theme-text)]">{ittBusRowDetail.destination || '—'}</span>
+              <span className="text-[var(--theme-text-secondary)]">ETD</span>
+              <span className="text-[var(--theme-text)]">{ittBusRowDetail.etd || '—'}</span>
+              <span className="text-[var(--theme-text-secondary)]">Departure gate</span>
+              <span className="text-[var(--theme-text)]">{ittBusRowDetail.depGate || '—'}</span>
+              <span className="text-[var(--theme-text-secondary)]">Route</span>
+              <span className="text-[var(--theme-text)]">{ittBusRowDetail.route || '—'}</span>
+              <span className="text-[var(--theme-text-secondary)]">Status</span>
+              <span className="text-[var(--theme-text)]">{ittBusRowDetail.status || '—'}</span>
+              <span className="text-[var(--theme-text-secondary)]">PAX</span>
+              <span className="text-[var(--theme-text)]">{ittBusRowDetail.pax || '—'}</span>
+              <span className="text-[var(--theme-text-secondary)]">Escort</span>
+              <span className="text-[var(--theme-text)]">{ittBusRowDetail.escort || '—'}</span>
+              <span className="text-[var(--theme-text-secondary)]">MCT (min)</span>
+              <span className="text-[var(--theme-text)]">{ittBusRowDetail.mct || '—'}</span>
+              <span className="text-[var(--theme-text-secondary)]">Left after arrival (min)</span>
+              <span className="text-[var(--theme-text)]">{ittBusRowDetail.remaining || '—'}</span>
+              <span className="text-[var(--theme-text-secondary)]">Released at</span>
+              <span className="text-[var(--theme-text)]">{ittBusRowDetail.releasedAt || '—'}</span>
+              <span className="text-[var(--theme-text-secondary)]">Auto arrival</span>
+              <span className="text-[var(--theme-text)]">{ittBusRowDetail.arrivedAt || '—'}</span>
+              <span className="text-[var(--theme-text-secondary)]">RTT (min)</span>
+              <span className="text-[var(--theme-text)]">{ittBusRowDetail.rtt || '—'}</span>
+              <span className="text-[var(--theme-text-secondary)]">Bus no</span>
+              <span className="text-[var(--theme-text)]">{ittBusRowDetail.busNo || '—'}</span>
+              <span className="text-[var(--theme-text-secondary)]">Notes</span>
+              <span className="text-[var(--theme-text)]">{ittBusRowDetail.notes || '—'}</span>
+            </div>
+          </div>
+          </div>
+        </div>
         </div>
       )}
 

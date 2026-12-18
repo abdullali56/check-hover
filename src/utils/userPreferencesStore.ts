@@ -28,7 +28,6 @@ export interface RecentModuleEntry {
 export const DEFAULT_FAVORITE_MODULES: string[] = [
   'paging_placard',
   'action_plan',
-  'itt_bus_teams_converter',
   'google_excel',
   'notebook_text',
 ];
@@ -36,7 +35,6 @@ export const DEFAULT_FAVORITE_MODULES: string[] = [
 export const DEFAULT_MODULE_SHORTCUTS: Record<string, string> = {
   'ALT+1': 'paging_placard',
   'ALT+2': 'action_plan',
-  'ALT+3': 'itt_bus_teams_converter',
   'ALT+5': 'google_excel',
   'ALT+6': 'notebook_text',
 };
@@ -388,7 +386,7 @@ export const UserPreferencesStore = {
         new Set(
           saved
             .filter((id): id is string => typeof id === 'string' && Boolean(id.trim()))
-            .map((id) => (id === 'itt_bus' ? 'itt_bus_teams_converter' : id))
+            .map((id) => id)
         )
       );
     }
@@ -432,7 +430,7 @@ export const UserPreferencesStore = {
       )
       .map((item) => ({
         ...item,
-        moduleId: item.moduleId === 'itt_bus' ? 'itt_bus_teams_converter' : item.moduleId,
+        moduleId: item.moduleId,
       }))
       .sort((a, b) => b.openedAt - a.openedAt)
       .filter((item) => {
@@ -473,7 +471,7 @@ export const UserPreferencesStore = {
         if (typeof key === 'string' && typeof val === 'string' && key.trim() && val.trim()) {
           const cleanVal = val.trim();
           clean[key.trim().toUpperCase()] =
-            cleanVal === 'itt_bus' ? 'itt_bus_teams_converter' : cleanVal;
+            cleanVal;
         }
       });
       return clean;

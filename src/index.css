@@ -830,3 +830,9 @@ div#root:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-t
     transform: none !important;
   }
 }
+
+/* ITT Bus Operations panel wrapper (child styles use Tailwind utilities) */
+.itt-ops {
+  background-color: var(--theme-bg);
+  color: var(--theme-text);
+}

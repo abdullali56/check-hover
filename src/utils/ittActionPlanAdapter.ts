@@ -75,7 +75,7 @@ export interface IttActionPlanRow {
 
 /**
  * Resolves Action Plan records enriched with live arrivals and live departures
- * into clean view/selection rows for ITT Bus to Teams Converter.
+ * into clean view/selection rows for ITT Bus.
  */
 export function buildIttActionPlanRows(
   actionPlans: ActionPlanRecord[],
@@ -263,7 +263,7 @@ export function buildIttActionPlanRows(
 
 /**
  * Converts selected Action Plan rows into an IttMacsParseResult consumed by
- * IttBusTeamsConverterTool (summary cards, area tabs, flight cards, and Teams output).
+ * ITT Bus tool (summary cards, area tabs, flight cards, and Teams output).
  */
 export function buildIttParseResultFromActionPlanRows(
   selectedRows: IttActionPlanRow[]

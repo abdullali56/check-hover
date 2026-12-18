@@ -2010,7 +2010,7 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
                     ? 'bg-amber-500 text-[var(--theme-on-warning)] border-amber-400' 
                     : 'bg-[var(--theme-card-secondary)] hover:bg-[var(--theme-hover)] text-amber-400 border-[var(--theme-border)] hover:border-amber-500/50'
                 }`}
-                title="Action Plan Operations: Paste, Load, Replace, Clear, View"
+                title="Action Plan Operations: Load From Action Plan"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" />
                 <span>📥 Action Plan</span>
@@ -2027,22 +2027,6 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
                   <button
                     data-placard-no-scale="true"
                     onClick={() => {
-                      setActionPlanPasteText(RAW_SAMPLE_EK_ACTION_PLAN_TSV);
-                      setIsActionPlanPasteModalOpen(true);
-                      setIsActionPlanDropdownOpen(false);
-                    }}
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-sky-500/15 text-[var(--theme-text)] hover:text-sky-300 transition-all duration-200 ease-in-out text-left text-[11px] font-bold font-mono group"
-                  >
-                    <ClipboardList className="w-4 h-4 text-sky-400 group-hover:scale-110 transition-transform" />
-                    <div className="flex flex-col">
-                      <span>Paste Action Plan</span>
-                      <span className="text-[9px] font-normal opacity-60">Import from Excel/Clipboard</span>
-                    </div>
-                  </button>
-
-                  <button
-                    data-placard-no-scale="true"
-                    onClick={() => {
                       handleLoadFromActionPlan();
                       setIsActionPlanDropdownOpen(false);
                     }}
@@ -2052,68 +2036,6 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
                     <div className="flex flex-col">
                       <span>Load From Action Plan</span>
                       <span className="text-[9px] font-normal opacity-60">Sync with Central Store</span>
-                    </div>
-                  </button>
-
-                  <div className="h-px bg-[var(--theme-card-secondary)]/80 mx-2 my-1" />
-
-                  <button
-                    data-placard-no-scale="true"
-                    onClick={() => {
-                      setIsActionPlanReplaceMode(true);
-                      setIsActionPlanPasteModalOpen(true);
-                      setIsActionPlanDropdownOpen(false);
-                      setSaveToast('Replace mode: next import will overwrite current Action Plan.');
-                      setTimeout(() => setSaveToast(null), 2500);
-                    }}
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-indigo-500/15 text-[var(--theme-text)] hover:text-indigo-400 transition-all duration-200 ease-in-out text-left text-[11px] font-bold font-mono group cursor-pointer"
-                  >
-                    <RefreshCw className="w-4 h-4 text-indigo-400 group-hover:scale-110 transition-transform" />
-                    <div className="flex flex-col">
-                      <span>Replace Action Plan</span>
-                      <span className="text-[9px] font-normal opacity-60">Full flush & re-import</span>
-                    </div>
-                  </button>
-
-                  <button
-                    data-placard-no-scale="true"
-                    onClick={async () => {
-                      setIsActionPlanDropdownOpen(false);
-                      try {
-                        const res = await ECCOperationsService.clearActionPlansShared();
-                        setSaveToast(`✓ SAVED AND SYNCHRONIZED: Action Plan cleared (${res.actionPlanVersion}).`);
-                      } catch {
-                        setSaveToast('⚠️ ACTION PLAN SAVE FAILED — SHARED DATA WAS NOT UPDATED');
-                      }
-                      setTimeout(() => setSaveToast(null), 3500);
-                    }}
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-rose-500/15 text-[var(--theme-text)] hover:text-rose-400 transition-all duration-200 ease-in-out text-left text-[11px] font-bold font-mono group cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4 text-rose-500 group-hover:scale-110 transition-transform" />
-                    <div className="flex flex-col">
-                      <span>Clear Action Plan</span>
-                      <span className="text-[9px] font-normal opacity-60">Reset manifest store</span>
-                    </div>
-                  </button>
-
-                  <div className="h-px bg-[var(--theme-card-secondary)]/80 mx-2 my-1" />
-
-                  <button
-                    data-placard-no-scale="true"
-                    onClick={() => {
-                      if (typeof window !== 'undefined') {
-                        window.dispatchEvent(
-                          new CustomEvent('aistudio:open_tool', { detail: { toolId: 'operations_follow_up' } })
-                        );
-                      }
-                      setIsActionPlanDropdownOpen(false);
-                    }}
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-emerald-500/15 text-[var(--theme-text)] hover:text-emerald-400 transition-all duration-200 ease-in-out text-left text-[11px] font-bold font-mono group"
-                  >
-                    <Sparkles className="w-4 h-4 text-emerald-400 group-hover:scale-110 transition-transform" />
-                    <div className="flex flex-col">
-                      <span>View Connections</span>
-                      <span className="text-[9px] font-normal opacity-60">Open Follow-Up Center</span>
                     </div>
                   </button>
                 </div>

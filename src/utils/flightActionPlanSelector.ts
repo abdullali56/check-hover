@@ -1480,26 +1480,10 @@ export function selectFlightActionPlanRecords(
     buildMatchedConnection(entry, entry.matchesInbound ? 'INBOUND' : 'OUTBOUND', true, false)
   );
 
-  // When an outbound flight is selected, include confirmed sibling connections sharing the same
-  // canonical inbound flight + inbound operational date in the existing store.
-  let sharedInboundSiblings: MatchedActionPlanConnection[] = [];
-  if (selectionRole === 'OUTBOUND' && primaryEntries.length > 0) {
-    const sharedInboundKeys = new Set(
-      primaryEntries
-        .filter((e) => e.inboundCanon)
-        .map((e) => `${e.inboundCanon!.normalizedFlight}|${e.inboundDate.isoDate}`)
-    );
-
-    const siblingEntries = dedupedEntries.filter((entry) => {
-      if (primaryIds.has(entry.conn.id) || !entry.inboundCanon) return false;
-      const key = `${entry.inboundCanon.normalizedFlight}|${entry.inboundDate.isoDate}`;
-      return sharedInboundKeys.has(key);
-    });
-
-    sharedInboundSiblings = siblingEntries.map((entry) =>
-      buildMatchedConnection(entry, 'OUTBOUND', false, true)
-    );
-  }
+  // A selected departure displays only connections whose outbound flight and outbound date
+  // match the selected flight. Connections that share the same inbound flight but fly to
+  // other destinations are unrelated and must never be added here.
+  const sharedInboundSiblings: MatchedActionPlanConnection[] = [];
 
   // Sort active before completed, then by outbound STD/ETD ascending
   const sortRecords = (items: MatchedActionPlanConnection[]) =>

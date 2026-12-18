@@ -356,7 +356,7 @@ const HeaderComponent: React.FC<HeaderProps> = ({
       data-design-path="DXB OPS → Top Bar → AOCC Header"
       className="border-b border-[var(--theme-border)] bg-[var(--theme-header-bg)] sticky top-0 z-50 w-full max-w-full overflow-hidden"
     >
-      <div className="w-full max-w-full px-2.5 sm:px-6 py-1.5 flex flex-wrap items-center justify-between gap-1.5 sm:gap-3 min-w-0">
+      <div className="w-full max-w-full px-2.5 sm:px-6 py-1.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 min-w-0">
         {/* Left Section: Brand Title & AODB Stream Indicator */}
         <div className="flex flex-col items-start gap-1 shrink min-w-0">
           <div 
@@ -444,8 +444,7 @@ const HeaderComponent: React.FC<HeaderProps> = ({
         {/* Center Navigation Bar (Desktop / Tablet) */}
         <nav
           aria-label="Operational Navigation"
-          className="hidden sm:flex order-3 lg:order-none basis-full lg:basis-auto justify-center lg:justify-start flex-wrap items-center gap-1 bg-[var(--theme-card-secondary)] p-1 rounded-2xl border border-[var(--theme-border)] min-w-0 max-w-full"
-        >
+          className="hidden sm:flex order-3 lg:order-none basis-full lg:basis-auto justify-center lg:justify-start flex-wrap lg:flex-nowrap items-center gap-1 bg-[var(--theme-card-secondary)] p-1 rounded-2xl border border-[var(--theme-border)] min-w-0 max-w-full">
           {navItems.map((item) => {
             const isActive = activeTab === item.id;
             return (
@@ -458,7 +457,7 @@ const HeaderComponent: React.FC<HeaderProps> = ({
                 aria-current={isActive ? 'page' : undefined}
                 className={`shrink-0 flex flex-col items-center justify-center rounded-xl transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 ${
                   isActive
-                    ? 'bg-amber-500 text-[var(--theme-on-warning)] font-extrabold shadow-sm px-2.5 sm:px-3 py-1 min-h-[40px] min-w-[68px] max-w-[132px] md:max-w-[152px] lg:max-w-[176px] gap-0.5'
+                    ? 'bg-amber-500 text-[var(--theme-on-warning)] font-extrabold shadow-sm px-2.5 sm:px-3 py-1 min-h-[40px] min-w-[68px] max-w-[132px] md:max-w-[144px] lg:max-w-[144px] gap-0.5'
                     : item.id === 'chat' && unreadChatCount > 0
                     ? 'bg-rose-500 text-[var(--theme-on-accent)] shadow-md shadow-rose-500/30 w-10 min-h-[40px] px-2 py-1.5'
                     : 'text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-hover)] w-10 min-h-[40px] px-2 py-1.5'
@@ -466,7 +465,7 @@ const HeaderComponent: React.FC<HeaderProps> = ({
               >
                 <span className="shrink-0 flex items-center justify-center">{item.icon}</span>
                 {isActive ? (
-                  <span className="w-full text-center text-[10px] leading-[1.15] font-extrabold tracking-tight truncate">
+                  <span className="w-full text-center text-[10px] leading-[1.15] font-extrabold tracking-tight truncate lg:whitespace-normal lg:overflow-visible lg:break-words">
                     {item.label}
                   </span>
                 ) : (
@@ -478,7 +477,7 @@ const HeaderComponent: React.FC<HeaderProps> = ({
         </nav>
 
         {/* Right Section: DXB OPS Comms Chat Bar + Fullscreen Button + DUTY SHIFT + Clocks */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 lg:gap-1.5 shrink-0">
           {/* Dedicated Chat Button in Header — icon only (Desktop / Tablet) */}
           <button
             onClick={onToggleChatDrawer || (() => onSelectTab('chat'))}

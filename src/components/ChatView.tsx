@@ -5,6 +5,8 @@ import { WhosOnlinePanel } from './WhosOnlinePanel';
 import { ChatOptionsModal } from './ChatOptionsModal';
 import { OperatorJoinGate } from './OperatorJoinGate';
 import { OperatorQrSyncModal } from './OperatorQrSyncModal';
+import { OperatorProfileModal } from './OperatorProfileModal';
+import { OPERATIONAL_SHIFTS, normalizeOperationalShift } from '../utils/shiftDirectory';
 import { DxbRawFlight } from '../types/flight';
 import { useDXBTheme } from '../utils/themeSystem';
 import {
@@ -34,6 +36,7 @@ import {
   ChevronDown,
   Lock,
   MessageSquare,
+  UserCircle2,
 } from 'lucide-react';
 
 interface ChatViewProps {
@@ -51,6 +54,7 @@ interface ChatViewProps {
     station: string;
     status: UserStatus;
     color: string;
+    shift?: string;
   }) => void;
   onLogout?: () => void;
   isConnected: boolean;
@@ -140,6 +144,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [isQrSyncOpen, setIsQrSyncOpen] = useState(false);
   const [qrSyncInitialMode, setQrSyncInitialMode] = useState<'generate' | 'scan'>('generate');
   const [showOnlineSidebar, setShowOnlineSidebar] = useState(true);
+  const [profileUser, setProfileUser] = useState<ChatUser | null>(null);
 
   // Group renaming and custom channels state
   const [channelNames, setChannelNames] = useState<Record<string, string>>(() => {
@@ -266,6 +271,18 @@ export const ChatView: React.FC<ChatViewProps> = ({
         isPrivate: true,
       }
     : (() => {
+        const shiftChannel = OPERATIONAL_SHIFTS.find((s) => s.channelId === currentChannel);
+        if (shiftChannel) {
+          const onlineCount = users.filter((u) => normalizeOperationalShift(u.shift) === shiftChannel.id).length;
+          return {
+            id: shiftChannel.channelId,
+            name: `Shift ${shiftChannel.id}`,
+            description: `${shiftChannel.description} · ${onlineCount} online`,
+            icon: 'Radio',
+            isUrgent: false,
+            isPrivate: false,
+          };
+        }
         const found = allOperationalChannels.find((c) => c.id === currentChannel) || CHAT_CHANNELS[0];
         return {
           ...found,
@@ -429,6 +446,54 @@ export const ChatView: React.FC<ChatViewProps> = ({
             );
           })}
 
+            {/* Shift Team Channels Section */}
+            <div className="pt-3 border-t border-[var(--theme-border)]/60 mt-2">
+              <div className="px-2 py-1 text-[10px] font-bold text-[var(--theme-text-secondary)] uppercase font-mono tracking-wider flex items-center justify-between">
+                <span>Shift Teams</span>
+                <span className="text-[9px] text-[var(--theme-text-secondary)]">4 SHIFTS</span>
+              </div>
+              {OPERATIONAL_SHIFTS.map((sh) => {
+                const channelId = sh.channelId;
+                const isSelected = currentChannel === channelId;
+                const onlineCount = users.filter((u) => normalizeOperationalShift(u.shift) === sh.id).length;
+                const msgCount = allMessages.filter((m) => m.channel === channelId).length;
+                const isMyShift = normalizeOperationalShift(currentUser?.shift) === sh.id;
+                return (
+                  <button
+                    key={sh.id}
+                    type="button"
+                    onClick={() => onSelectChannel(channelId)}
+                    className={`w-full p-2 rounded-xl text-left transition-all flex items-center justify-between gap-1 ${
+                      isSelected
+                        ? 'bg-amber-500/15 border border-amber-500/40 text-amber-300 font-bold shadow-sm'
+                        : 'text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-card-secondary)]/60 border border-transparent'
+                    }`}
+                    title={sh.description}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: sh.color }}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs truncate flex items-center gap-1.5">
+                          <span className="truncate">{sh.id}</span>
+                          {isMyShift && (
+                            <span className="px-1 py-0 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[8px] font-mono font-bold shrink-0">
+                              MY SHIFT
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[9px] text-[var(--theme-text-secondary)] font-mono">
+                          {onlineCount} online · {msgCount} msgs
+                        </div>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
             {/* Direct Messages Section */}
             <div className="pt-3 border-t border-[var(--theme-border)]/60 mt-2">
               <div className="px-2 py-1 text-[10px] font-bold text-[var(--theme-text-secondary)] uppercase font-mono tracking-wider flex items-center justify-between">
@@ -549,6 +614,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 title="Mobile QR Sync"
               >
                 <QrCode className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => setProfileUser(currentUser)}
+                className="text-[var(--theme-text-secondary)] hover:text-sky-400 p-1.5 rounded hover:bg-[var(--theme-card-secondary)] transition-colors"
+                title="View My Profile & Outlook Details"
+              >
+                <UserCircle2 className="w-3.5 h-3.5" />
               </button>
               <button
                 onClick={() => setIsOptionsOpen(true)}
@@ -1156,6 +1228,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               if (startPrivateChat) startPrivateChat(target);
             }}
             onStatusChange={onStatusChange}
+            onShowProfile={(u) => setProfileUser(u)}
           />
         </div>
       )}
@@ -1178,6 +1251,36 @@ export const ChatView: React.FC<ChatViewProps> = ({
               <div className="text-[10px] font-bold text-[var(--theme-text-secondary)] uppercase font-mono px-1">
                 Operational Channels
               </div>
+              <div className="text-[10px] font-bold text-[var(--theme-text-secondary)] uppercase font-mono px-1 pt-2">
+                Shift Teams
+              </div>
+              {OPERATIONAL_SHIFTS.map((sh) => {
+                const isSelected = currentChannel === sh.channelId;
+                const onlineCount = users.filter((u) => normalizeOperationalShift(u.shift) === sh.id).length;
+                return (
+                  <button
+                    key={sh.id}
+                    onClick={() => {
+                      onSelectChannel(sh.channelId);
+                      setShowMobileChannels(false);
+                    }}
+                    className={`w-full p-2.5 rounded-xl text-left transition-all flex items-center justify-between ${
+                      isSelected
+                        ? 'bg-amber-500 text-[var(--theme-on-warning)] font-bold'
+                        : 'bg-[var(--theme-bg)] text-[var(--theme-text)] border border-[var(--theme-border)]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: sh.color }} />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold truncate">Shift {sh.id}</div>
+                        <div className="text-[10px] opacity-80 truncate">{onlineCount} online · {sh.description}</div>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+
               {CHAT_CHANNELS.map((ch) => {
                 const isSelected = ch.id === currentChannel;
                 return (
@@ -1278,10 +1381,18 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 setShowMobileOnline(false);
               }}
               onStatusChange={onStatusChange}
+              onShowProfile={(u) => setProfileUser(u)}
             />
           </div>
         </div>
       )}
+
+      {/* Operator Profile & Microsoft Outlook Modal */}
+      <OperatorProfileModal
+        user={profileUser}
+        currentUser={currentUser}
+        onClose={() => setProfileUser(null)}
+      />
 
       {/* Chat Options Modal */}
       <ChatOptionsModal

@@ -1375,6 +1375,54 @@ export function getShiftWindow(
   }
 }
 
+export interface AfterShiftStatus {
+  isAfterShift: boolean;
+  boundaryClock: string;
+  shiftLabel: string;
+  nextShiftType: 'MORNING' | 'NIGHT';
+  message: string;
+}
+
+/**
+ * Tells whether a flight scheduled time falls after the active shift end boundary
+ * and before the next shift ends. Morning ends at 17:00, Night ends at 05:00.
+ */
+export function getFlightAfterShiftStatus(
+  flight: DxbRawFlight | null | undefined,
+  shift: ShiftType = 'CURRENT',
+  referenceDate?: Date | number
+): AfterShiftStatus {
+  const rawShift = Array.isArray(shift) ? shift[0] || 'CURRENT' : shift || 'CURRENT';
+  if (!flight || String(rawShift).toUpperCase() === 'ALL') {
+    return {
+      isAfterShift: false,
+      boundaryClock: '',
+      shiftLabel: '',
+      nextShiftType: 'NIGHT',
+      message: '',
+    };
+  }
+  const window = getShiftWindow(rawShift as ShiftType, referenceDate);
+  const dxb = getAuthoritativeDxbNow(referenceDate);
+  const scheduledMs = parseFlightScheduledDxb(flight, { year: dxb.year, month: dxb.month });
+  const nextWindow = getShiftWindow('CURRENT', window.endMs + 60000);
+  const isAfterShift =
+    scheduledMs !== null && scheduledMs >= window.endMs && scheduledMs < nextWindow.endMs;
+  const boundaryClock = window.type === 'MORNING' ? '17:00' : '05:00';
+  const isArrival = flight.arrivalDepartureFlag === 'A' || flight.aviation === 'arrival';
+  const shiftLabel =
+    window.type === 'MORNING' ? 'Morning Shift (05:00-17:00)' : 'Night Shift (17:00-05:00)';
+  return {
+    isAfterShift,
+    boundaryClock,
+    shiftLabel,
+    nextShiftType: nextWindow.type,
+    message: isAfterShift
+      ? `${isArrival ? 'This flight arrives' : 'This flight departs'} after ${boundaryClock} (after the current ${shiftLabel}).`
+      : '',
+  };
+}
+
 /**
  * Filter flights by selected shift window:
  * • Morning Shift: Display flights scheduled strictly between 05:00 and 17:00 DXB local time.

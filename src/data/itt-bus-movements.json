@@ -1,0 +1,99 @@
+{
+  "snapshotVersion": 0,
+  "movements": [],
+  "audit": [],
+  "trips": [
+    {
+      "internalId": "trip-1797522394596-stbyk3",
+      "tripId": "ITT-002",
+      "busNumber": "123",
+      "fromArea": "A",
+      "toArea": "C",
+      "route": "A -> C",
+      "operationalDate": "",
+      "inboundFlight": "EK338",
+      "outboundFlight": "EK203",
+      "destination": "JFK",
+      "gate": "C12",
+      "passengerCount": 15,
+      "linkedConnectionIds": [],
+      "dispatchPaxSnapshot": 15,
+      "releaseTimestamp": "2026-12-17T15:46:34.595Z",
+      "arrivalTimestamp": "2026-12-18T07:11:50.269Z",
+      "releasedBy": "MANZOOR",
+      "receivedBy": "KHAN",
+      "status": "Arrived",
+      "migrationReviewStatus": "OK",
+      "createdAt": "2026-12-17T15:46:34.595Z",
+      "updatedAt": "2026-12-18T07:11:50.269Z",
+      "recordVersion": 2,
+      "idempotencyKey": "rk-1797522394589-ur4yzf8",
+      "idempotencyFingerprint": "{\"busNumber\":\"123\",\"fromArea\":\"A\",\"toArea\":\"C\",\"inboundFlight\":\"EK338\",\"outboundFlight\":\"EK203\",\"destination\":\"JFK\",\"gate\":\"C12\",\"passengerCount\":15,\"operationalDate\":\"\",\"linkedConnectionIds\":[],\"force\":false}",
+      "auditEvents": [
+        {
+          "id": "evt-1797577910269",
+          "action": "ARRIVED",
+          "operator": "KHAN",
+          "at": "2026-12-18T07:11:50.269Z",
+          "fromVersion": 1,
+          "toVersion": 2
+        },
+        {
+          "id": "evt-1797522394596",
+          "action": "RELEASED",
+          "operator": "MANZOOR",
+          "at": "2026-12-17T15:46:34.595Z",
+          "fromVersion": 0,
+          "toVersion": 1
+        }
+      ]
+    },
+    {
+      "internalId": "trip-1797521519271-kbo4ny",
+      "tripId": "ITT-001",
+      "busNumber": "123",
+      "fromArea": "A",
+      "toArea": "C",
+      "route": "A -> C",
+      "operationalDate": "",
+      "inboundFlight": "EK601",
+      "outboundFlight": "EK255",
+      "destination": "MXP",
+      "gate": "A",
+      "passengerCount": 11,
+      "linkedConnectionIds": [],
+      "dispatchPaxSnapshot": 11,
+      "releaseTimestamp": "2026-12-17T15:31:59.271Z",
+      "arrivalTimestamp": "2026-12-17T15:32:14.528Z",
+      "releasedBy": "MANZOOR",
+      "receivedBy": "MANZOOR",
+      "status": "Arrived",
+      "migrationReviewStatus": "OK",
+      "createdAt": "2026-12-17T15:31:59.271Z",
+      "updatedAt": "2026-12-17T15:32:14.528Z",
+      "recordVersion": 2,
+      "idempotencyKey": "rk-1797521519240-2cu84m9",
+      "idempotencyFingerprint": "{\"busNumber\":\"123\",\"fromArea\":\"A\",\"toArea\":\"C\",\"inboundFlight\":\"EK601\",\"outboundFlight\":\"EK255\",\"destination\":\"MXP\",\"gate\":\"A\",\"passengerCount\":11,\"operationalDate\":\"\",\"linkedConnectionIds\":[],\"force\":false}",
+      "auditEvents": [
+        {
+          "id": "evt-1797521534528",
+          "action": "ARRIVED",
+          "operator": "MANZOOR",
+          "at": "2026-12-17T15:32:14.528Z",
+          "fromVersion": 1,
+          "toVersion": 2
+        },
+        {
+          "id": "evt-1797521519272",
+          "action": "RELEASED",
+          "operator": "MANZOOR",
+          "at": "2026-12-17T15:31:59.271Z",
+          "fromVersion": 0,
+          "toVersion": 1
+        }
+      ]
+    }
+  ],
+  "tripCounter": 2,
+  "tripsSnapshotVersion": 4
+}

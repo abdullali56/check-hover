@@ -150,7 +150,6 @@ export const ActionPlanConnectionDetailModal: React.FC<ActionPlanConnectionDetai
             onSelectAll={handleSelectAll}
             onDeselectAll={handleDeselectAll}
             onOpenPagingPlacard={onOpenPagingPlacard ? handleOpenPlacard : undefined}
-            hideFollowUpShortcut={true}
           />
         </div>
       </div>

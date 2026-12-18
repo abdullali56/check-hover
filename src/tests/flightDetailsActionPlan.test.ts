@@ -492,13 +492,14 @@ async function runTests(): Promise<void> {
   assertEqual(resNextDay.matchCount, 1, 'Nov 29 EK502 matches strictly Nov 29 record');
   assertEqual(resNextDay.primaryRecords[0].outbound.displayFlight, 'EK 354', 'Nov 29 record points to EK354 only');
 
-  // Verify outbound selection sees primary + confirmed shared inbound sibling
+  // Verify outbound selection shows only its own outbound connection, never siblings to other destinations
   const resOutboundFz = selectFlightActionPlanRecords(outboundDep2, poolPost, nowPostAta);
   assertEqual(resOutboundFz.selectionRole, 'OUTBOUND', 'FZ123 selection resolves OUTBOUND role');
   assertEqual(resOutboundFz.matchCount, 1, 'FZ123 primary matchCount excludes EK123 and counts 1 primary connection');
   assertEqual(resOutboundFz.primaryRecords[0].outbound.displayFlight, 'FZ 123', 'Primary outbound preserves FZ 123');
-  assertEqual(resOutboundFz.sharedInboundSiblings.length, 1, 'Outbound FZ123 discovers confirmed shared inbound sibling EK384');
-  assertEqual(resOutboundFz.sharedInboundSiblings[0].outbound.displayFlight, 'EK 384', 'Shared sibling is EK 384');
+  assertEqual(resOutboundFz.sharedInboundSiblings.length, 0, 'Outbound FZ123 excludes sibling outbound EK384 to another destination');
+  assertEqual(resOutboundFz.allDisplayedRecords.length, 1, 'Outbound FZ123 displays only its own connection record');
+  assertEqual(resOutboundFz.allDisplayedRecords[0].outbound.displayFlight, 'FZ 123', 'Displayed connection is FZ 123 only');
 
   // Empty state check for unmatched flight
   const unmatchedFlight = makeFlight({ flightNumber: 'EK987', arrivalDepartureFlag: 'A' });
@@ -520,6 +521,168 @@ async function runTests(): Promise<void> {
   );
   assertEqual(resNoFeed.matchCount, 1, 'Action Plan record remains visible even when live flight feed lookup fails');
   assertEqual(resNoFeed.primaryRecords[0].inbound.primaryHeadline, 'LIVE INBOUND FLIGHT NOT FOUND', 'Shows explicit live inbound unavailable state');
+
+  // ------------------------------------------------------------------
+  // 5b. Departure Action Plan Isolation: One Outbound <- Multiple Inbounds
+  // ------------------------------------------------------------------
+  console.log('\n[5b] Departure Action Plan Isolation');
+  resetStores();
+  ECCOperationsService.importActionPlan([
+    {
+      id: 'ap-ek0040-ek0510',
+      inboundFlight: 'EK0040',
+      origin: 'LHR',
+      sta: '06:00/28',
+      outboundFlight: 'EK0510',
+      destination: 'DEL',
+      std: '16:00/28',
+      date: '2026-11-28',
+      paxCount: 10,
+      classY: 10,
+    },
+    {
+      id: 'ap-ek0040-ek0414',
+      inboundFlight: 'EK0040',
+      origin: 'LHR',
+      sta: '06:00/28',
+      outboundFlight: 'EK0414',
+      destination: 'SYD',
+      std: '16:30/28',
+      date: '2026-11-28',
+      paxCount: 20,
+      classY: 20,
+    },
+    {
+      id: 'ap-ek0040-ek0582',
+      inboundFlight: 'EK0040',
+      origin: 'LHR',
+      sta: '06:00/28',
+      outboundFlight: 'EK0582',
+      destination: 'DAC',
+      std: '17:00/28',
+      date: '2026-11-28',
+      paxCount: 5,
+      classY: 5,
+    },
+    {
+      id: 'ap-ek0120-ek0510',
+      inboundFlight: 'EK0120',
+      origin: 'BOM',
+      sta: '07:00/28',
+      outboundFlight: 'EK0510',
+      destination: 'DEL',
+      std: '16:00/28',
+      date: '2026-11-28',
+      paxCount: 20,
+      classY: 20,
+    },
+    {
+      id: 'ap-ek0180-ek0510',
+      inboundFlight: 'EK0180',
+      origin: 'KHI',
+      sta: '08:00/28',
+      outboundFlight: 'EK0510',
+      destination: 'DEL',
+      std: '16:00/28',
+      date: '2026-11-28',
+      paxCount: 30,
+      classY: 30,
+    },
+    {
+      id: 'ap-ek0200-ek0510-nextday',
+      inboundFlight: 'EK0200',
+      origin: 'DOH',
+      sta: '06:00/29',
+      outboundFlight: 'EK0510',
+      destination: 'DEL',
+      std: '16:00/29',
+      date: '2026-11-29',
+      paxCount: 99,
+      classY: 99,
+    },
+  ]);
+  const depPool = [
+    makeFlight({
+      flightNumber: 'EK0510',
+      arrivalDepartureFlag: 'D',
+      aviation: 'departure',
+      scheduledoffblockTime: '2026-11-28T16:00:00+04:00',
+      destination_iata: 'DEL',
+    }),
+    makeFlight({
+      flightNumber: 'EK0414',
+      arrivalDepartureFlag: 'D',
+      aviation: 'departure',
+      scheduledoffblockTime: '2026-11-28T16:30:00+04:00',
+      destination_iata: 'SYD',
+    }),
+    makeFlight({
+      flightNumber: 'EK0582',
+      arrivalDepartureFlag: 'D',
+      aviation: 'departure',
+      scheduledoffblockTime: '2026-11-28T17:00:00+04:00',
+      destination_iata: 'DAC',
+    }),
+  ];
+  const depNow = Date.UTC(2026, 10, 28, 8, 0, 0); // 12:00 GST
+  const resDel = selectFlightActionPlanRecords(depPool[0], depPool, depNow);
+  assertEqual(resDel.selectionRole, 'OUTBOUND', 'EK0510 selection resolves OUTBOUND role');
+  assertEqual(resDel.matchCount, 3, 'EK0510 shows all three inbound connections (EK0040, EK0120, EK0180) for Nov 28');
+  assert(
+    resDel.allDisplayedRecords.every((r) => r.outbound.displayFlight === 'EK 510'),
+    'EK0510 shows only EK0510 outbound records'
+  );
+  assert(
+    resDel.allDisplayedRecords.every((r) => r.connectionRecord.destination !== 'SYD' && r.connectionRecord.destination !== 'DAC'),
+    'EK0510 excludes EK0414/SYD and EK0582/DAC'
+  );
+  assertEqual(
+    resDel.allDisplayedRecords.reduce((sum, r) => sum + r.connection.totalPax, 0),
+    60,
+    'EK0510 passenger total uses only the three matching records (10+20+30)'
+  );
+
+  const resSyd = selectFlightActionPlanRecords(depPool[1], depPool, depNow);
+  assertEqual(resSyd.allDisplayedRecords.length, 1, 'EK0414 shows one connection record');
+  assertEqual(resSyd.allDisplayedRecords[0].inbound.displayFlight, 'EK 40', 'EK0414 connection is from EK0040');
+  assertEqual(resSyd.allDisplayedRecords[0].connectionRecord.destination, 'SYD', 'EK0414 keeps SYD destination');
+  assertEqual(resSyd.allDisplayedRecords[0].connection.totalPax, 20, 'EK0414 passenger total is 20');
+
+  const resDac = selectFlightActionPlanRecords(depPool[2], depPool, depNow);
+  assertEqual(resDac.allDisplayedRecords.length, 1, 'EK0582 shows one connection record');
+  assertEqual(resDac.allDisplayedRecords[0].connectionRecord.destination, 'DAC', 'EK0582 keeps DAC destination');
+  assertEqual(resDac.allDisplayedRecords[0].connection.totalPax, 5, 'EK0582 passenger total is 5');
+
+  // Switching between departure flights repeatedly must not leak previous results
+  const resDelAgain = selectFlightActionPlanRecords(depPool[0], depPool, depNow);
+  assertEqual(resDelAgain.allDisplayedRecords.length, 3, 'Repeated switch back to EK0510 restores its own 3 records');
+  assertEqual(
+    resDelAgain.allDisplayedRecords.reduce((sum, r) => sum + r.connection.totalPax, 0),
+    60,
+    'EK0510 passenger total stays 60 after switching flights'
+  );
+
+  const resUnmatchedDep = selectFlightActionPlanRecords(
+    makeFlight({
+      flightNumber: 'EK0999',
+      arrivalDepartureFlag: 'D',
+      aviation: 'departure',
+      scheduledoffblockTime: '2026-11-28T18:00:00+04:00',
+    }),
+    depPool,
+    depNow
+  );
+  assertEqual(resUnmatchedDep.allDisplayedRecords.length, 0, 'Departure with no Action Plan records shows empty result');
+
+  // Arrivals behavior preserved: EK0040 shows its three outbound connections
+  const arrivalEk0040 = makeFlight({
+    flightNumber: 'EK0040',
+    arrivalDepartureFlag: 'A',
+    aviation: 'arrival',
+    scheduledOnblockTime: '2026-11-28T06:00:00+04:00',
+  });
+  const resInbound40 = selectFlightActionPlanRecords(arrivalEk0040, [...depPool, arrivalEk0040], depNow);
+  assertEqual(resInbound40.allDisplayedRecords.length, 3, 'Arrival EK0040 still shows its three outbound connections');
 
   // ------------------------------------------------------------------
   // 6. Privacy / PII Redaction & Paging Placard / Teams Integration

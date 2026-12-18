@@ -12,7 +12,6 @@ import {
 import {
   PAGING_PLACARD_TOOL_ID,
   ACTION_PLAN_TOOL_ID,
-  ITT_BUS_TEAMS_CONVERTER_TOOL_ID,
   OPERATIONS_FOLLOW_UP_TOOL_ID,
 } from './ToolRegistry';
 import { ModuleRegistry } from '../../utils/moduleRegistry';
@@ -91,9 +90,6 @@ export const WorkspaceSettingsModal: React.FC<WorkspaceSettingsModalProps> = ({
     }
     if (toolId === ACTION_PLAN_TOOL_ID) {
       return { title: 'Action Plan', desc: 'Passenger source & connection lifecycle', icon: FileSpreadsheet, badgeStyle: 'text-emerald-400 bg-emerald-500/20' };
-    }
-    if (toolId === ITT_BUS_TEAMS_CONVERTER_TOOL_ID) {
-      return { title: 'ITT Bus to Teams Converter', desc: 'MACS TI/ALL & Action Plan Teams output converter', icon: Bus, badgeStyle: 'text-sky-400 bg-sky-500/20' };
     }
     if (toolId === OPERATIONS_FOLLOW_UP_TOOL_ID) {
       return { title: 'Operations Follow-Up & ECC', desc: 'ECC Health & Telex Audit Engine', icon: Layers, badgeStyle: 'text-emerald-400 bg-emerald-500/20' };

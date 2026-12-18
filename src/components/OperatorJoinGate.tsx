@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { ChatUser, UserStatus } from '../types/chat';
 import { useAvailableDirectories } from '../utils/rolesAndStations';
 import { OperatorQrSyncModal } from './OperatorQrSyncModal';
-import { Radio, Shield, MapPin, User, ArrowRight, Sparkles, KeyRound, QrCode, Check, AlertCircle } from 'lucide-react';
+import { Radio, Shield, MapPin, User, ArrowRight, Sparkles, KeyRound, QrCode, Check, AlertCircle, Users } from 'lucide-react';
+import { DEFAULT_OPERATIONAL_SHIFT, OPERATIONAL_SHIFTS, normalizeOperationalShift } from '../utils/shiftDirectory';
 
 interface OperatorJoinGateProps {
   onJoin: (profile: {
@@ -11,6 +12,7 @@ interface OperatorJoinGateProps {
     station: string;
     status: UserStatus;
     color: string;
+    shift?: string;
   }) => void;
   initialProfile?: ChatUser | null;
   onlineCount: number;
@@ -41,6 +43,7 @@ export const OperatorJoinGate: React.FC<OperatorJoinGateProps> = ({
   const [isCustomStation, setIsCustomStation] = useState(false);
   const [customStationText, setCustomStationText] = useState('');
 
+  const [shift, setShift] = useState<string>(normalizeOperationalShift(initialProfile?.shift) || DEFAULT_OPERATIONAL_SHIFT);
   const [status, setStatus] = useState<UserStatus>(initialProfile?.status || 'online');
   const [color, setColor] = useState(initialProfile?.color || '#10b981');
   const [error, setError] = useState('');
@@ -91,6 +94,7 @@ export const OperatorJoinGate: React.FC<OperatorJoinGateProps> = ({
       station: finalStation,
       status,
       color,
+      shift: normalizeOperationalShift(shift) || DEFAULT_OPERATIONAL_SHIFT,
     });
   };
 
@@ -214,6 +218,36 @@ export const OperatorJoinGate: React.FC<OperatorJoinGateProps> = ({
                 ⚠ {error}
               </p>
             )}
+          </div>
+
+          {/* Shift Team Selection */}
+          <div className="bg-[var(--theme-bg)]/60 p-2.5 rounded-xl border border-[var(--theme-border)]">
+            <label className="text-xs font-mono text-[var(--theme-text-secondary)] flex items-center gap-1 font-semibold mb-1.5">
+              <Users className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span>Shift Team</span>
+            </label>
+            <div className="grid grid-cols-4 gap-1.5">
+              {OPERATIONAL_SHIFTS.map((sh) => {
+                const isSelected = shift === sh.id;
+                return (
+                  <button
+                    key={sh.id}
+                    type="button"
+                    onClick={() => setShift(sh.id)}
+                    className={`py-1.5 px-1 rounded-lg border text-[11px] font-mono font-bold transition-all ${
+                      isSelected
+                        ? `${sh.badgeClass} shadow-sm`
+                        : 'bg-[var(--theme-card)] border-[var(--theme-border)] text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)]'
+                    }`}
+                  >
+                    {sh.id}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[10px] text-[var(--theme-text-secondary)] font-mono mt-1.5">
+              You join the Shift {shift} team channel after sign-in.
+            </p>
           </div>
 
           {/* Role & Station Grid (1 Column on compact / 2 columns on wide) */}
