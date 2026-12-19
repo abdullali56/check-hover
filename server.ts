@@ -8,6 +8,8 @@ import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import { WebSocketServer, WebSocket } from 'ws';
 import { generateOperationalDxbFlights } from './src/data/dxbScheduleFallback';
+import { createGateChangeMonitor } from './src/services/GateChangeMonitorService';
+import ExcelJS from 'exceljs';
 import {
   applyMovementAttribution,
   checkMovementTransition,
@@ -61,6 +63,7 @@ const ITT_BUS_MOVEMENTS_FILE =
   path.resolve(CONFIGURED_DATA_DIR, 'itt-bus-movements.json');
 
 const app = express();
+const gateChangeMonitor = createGateChangeMonitor(path.join(process.cwd(), 'src', 'data', 'gate-change-monitor.json'));
 app.use(express.json({ limit: '10mb' }));
 
 function setStrictNoCacheHeaders(res: Response) {
@@ -2024,16 +2027,41 @@ export interface ChatMessage {
   };
   editedAt?: number;
   isDeleted?: boolean;
+  clientMessageId?: string;
 }
 
 // In-memory chat storage - strictly real live messages (no demo/mock data)
 const chatMessages: ChatMessage[] = [];
+
+const chatSessions = new Map<string, { userId: string; expiresAt: number }>();
+const CHAT_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+function issueChatSession(userId: string): { token: string; expiresAt: number } {
+  const token = `chat-sess-${Date.now()}-${Math.random().toString(36).substring(2, 12)}`;
+  const expiresAt = Date.now() + CHAT_SESSION_TTL_MS;
+  chatSessions.set(token, { userId, expiresAt });
+  return { token, expiresAt };
+}
+function validateChatSession(token: string | undefined, userId?: string): { userId: string; expiresAt: number } | null {
+  if (!token || typeof token !== 'string') return null;
+  const session = chatSessions.get(token);
+  if (!session) return null;
+  if (session.expiresAt < Date.now()) {
+    chatSessions.delete(token);
+    return null;
+  }
+  if (userId && session.userId !== userId) return null;
+  session.expiresAt = Date.now() + CHAT_SESSION_TTL_MS;
+  return session;
+}
+// Idempotency map for chat submissions: key `${userId}:${clientMessageId}` -> canonical message id
+const chatMessageIdempotency = new Map<string, string>();
 
 // Connected WebSocket Clients
 interface ClientConnection {
   ws: WebSocket;
   user: ChatUser;
   isAlive: boolean;
+  sessionToken?: string;
 }
 const connectedClients = new Map<string, ClientConnection>();
 // Every open socket, even when two tabs share one client id.
@@ -3462,9 +3490,13 @@ app.get('/api/outlook/users/:id/photo', async (req: Request, res: Response) => {
 app.get('/api/chat/state', (req: Request, res: Response) => {
   const currentUserId = req.query.userId ? String(req.query.userId) : '';
   const currentUserName = req.query.userName ? String(req.query.userName).trim().toLowerCase() : '';
+  const token = req.query.token ? String(req.query.token) : undefined;
+  const session = validateChatSession(token, currentUserId || undefined);
+  const isAuthorized = Boolean(session);
 
   const visibleMessages = chatMessages.filter((m) => {
     if (!m.isPrivate) return true;
+    if (!isAuthorized) return false;
     if (!currentUserId && !currentUserName) return false;
     const isSender = m.userId === currentUserId || (m.userName && currentUserName && m.userName.toLowerCase() === currentUserName);
     const isRecipient = m.recipientId === currentUserId || (m.recipientName && currentUserName && m.recipientName.toLowerCase() === currentUserName);
@@ -3489,17 +3521,34 @@ app.get('/api/chat/state', (req: Request, res: Response) => {
 
 // REST API for sending message (HTTP fallback)
 app.post('/api/chat/messages', (req: Request, res: Response) => {
-  const { channel, text, urgent, flightTag, standTag, gateTag, userId, userName, userRole, userStation, userColor, userStatus, isPrivate, recipientId, recipientName, recipientRole, recipientStation } = req.body;
+  const { channel, text, urgent, flightTag, standTag, gateTag, userId, userName, userRole, userStation, userColor, userStatus, isPrivate, recipientId, recipientName, recipientRole, recipientStation, replyTo, clientMessageId: rawClientMessageId, token } = req.body;
 
   if (!text || !text.trim()) {
-    return res.status(400).json({ error: 'Message text is required' });
+    return res.status(400).json({ error: 'Message text is required', clientMessageId: rawClientMessageId });
+  }
+
+  const resolvedUserId = userId || 'anonymous-op';
+  const session = validateChatSession(token, resolvedUserId);
+  if (!session) {
+    return res.status(401).json({ error: 'Invalid or expired session', clientMessageId: rawClientMessageId });
+  }
+  const resolvedClientMessageId = (typeof rawClientMessageId === 'string' && rawClientMessageId.trim())
+    ? rawClientMessageId.trim()
+    : `cmsg-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
+  const idempotencyKey = `${resolvedUserId}:${resolvedClientMessageId}`;
+  const existingId = chatMessageIdempotency.get(idempotencyKey);
+  const existingMsg = existingId
+    ? chatMessages.find((m) => m.id === existingId)
+    : chatMessages.find((m) => m.userId === resolvedUserId && m.clientMessageId === resolvedClientMessageId);
+  if (existingMsg) {
+    return res.json({ success: true, message: existingMsg, clientMessageId: resolvedClientMessageId });
   }
 
   const isDirect = Boolean(isPrivate || channel?.startsWith('dm:'));
   const newMsg: ChatMessage = {
     id: `msg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
     channel: channel || 'aocc-general',
-    userId: userId || 'anonymous-op',
+    userId: resolvedUserId,
     userName: userName || 'AOCC Operator',
     userRole: userRole || 'Operations Controller',
     userStation: userStation || 'DXB Terminal Control',
@@ -3516,12 +3565,15 @@ app.post('/api/chat/messages', (req: Request, res: Response) => {
     recipientName,
     recipientRole,
     recipientStation,
+    replyTo,
+    clientMessageId: resolvedClientMessageId,
   };
 
   chatMessages.push(newMsg);
   if (chatMessages.length > 2000) {
     chatMessages.shift();
   }
+  chatMessageIdempotency.set(idempotencyKey, newMsg.id);
 
   if (isDirect) {
     const msgStr = JSON.stringify({ type: 'chat:message', payload: newMsg });
@@ -3540,7 +3592,55 @@ app.post('/api/chat/messages', (req: Request, res: Response) => {
     broadcast('chat:message', newMsg);
   }
 
-  res.json({ success: true, message: newMsg });
+  res.json({ success: true, message: newMsg, clientMessageId: resolvedClientMessageId });
+});
+
+app.get('/api/gate-monitor/summary', async (req: Request, res: Response) => {
+  try {
+    const flights = await refreshAodbFlights();
+    gateChangeMonitor.processFlights(flights);
+    res.json(gateChangeMonitor.getSummary(req.query.userId ? String(req.query.userId) : ''));
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || 'Gate monitor summary failed' });
+  }
+});
+
+app.get('/api/gate-monitor/events', async (req: Request, res: Response) => {
+  try {
+    const flights = await refreshAodbFlights();
+    gateChangeMonitor.processFlights(flights);
+    res.json({ events: gateChangeMonitor.getEvents({
+      operation: req.query.operation ? String(req.query.operation) : undefined,
+      status: req.query.status ? String(req.query.status) : undefined,
+      flight: req.query.flight ? String(req.query.flight) : undefined,
+      gate: req.query.gate ? String(req.query.gate) : undefined,
+      date: req.query.date ? String(req.query.date) : undefined,
+      userId: req.query.userId ? String(req.query.userId) : undefined,
+    }) });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || 'Gate monitor events failed' });
+  }
+});
+
+app.post('/api/gate-monitor/acknowledge', (req: Request, res: Response) => {
+  const { eventId, userId, userName } = req.body || {};
+  const result = gateChangeMonitor.acknowledge(String(eventId || ''), String(userId || ''), String(userName || ''));
+  if (!result.success) return res.status(400).json(result);
+  return res.json(result);
+});
+
+app.get('/api/gate-monitor/export', async (req: Request, res: Response) => {
+  try {
+    const flights = await refreshAodbFlights();
+    gateChangeMonitor.processFlights(flights);
+    const workbook = await gateChangeMonitor.buildExcelWorkbook();
+    const buffer = await workbook.xlsx.writeBuffer();
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="gate-change-monitor.xlsx"');
+    res.send(Buffer.from(buffer));
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || 'Export failed' });
+  }
 });
 
 async function startServer() {
@@ -3634,11 +3734,18 @@ async function startServer() {
 
         switch (type) {
           case 'user:identify': {
+            if (payload?.token) {
+              const session = validateChatSession(payload.token, payload.id);
+              if (!session) {
+                ws.send(JSON.stringify({ type: 'auth:error', payload: { error: 'Invalid or expired session' } }));
+                return;
+              }
+            }
             if (payload.id && payload.id !== currentUser.id) {
               const oldId = currentUser.id;
               currentUser.id = payload.id;
               connectedClients.delete(oldId);
-              connectedClients.set(currentUser.id, { ws, user: currentUser, isAlive: true });
+              connectedClients.set(currentUser.id, { ws, user: currentUser, isAlive: true, sessionToken: payload.token });
             }
             break;
           }
@@ -3745,7 +3852,10 @@ async function startServer() {
             currentUser.hasJoined = true;
             currentUser.lastActive = Date.now();
 
-            connectedClients.set(currentUser.id, { ws, user: currentUser, isAlive: true });
+            const session = issueChatSession(currentUser.id);
+            connectedClients.set(currentUser.id, { ws, user: currentUser, isAlive: true, sessionToken: session.token });
+
+            ws.send(JSON.stringify({ type: 'auth:session', payload: { token: session.token, userId: currentUser.id, expiresAt: session.expiresAt } }));
 
             // Broadcast user joined to other clients
             broadcast('user:joined', { user: currentUser });
@@ -3800,12 +3910,41 @@ async function startServer() {
           }
 
           case 'chat:send': {
-            const { channel, text, urgent, flightTag, standTag, gateTag, isPrivate, recipientId, recipientName, recipientRole, recipientStation, replyTo } = payload;
-            if (!text || !text.trim()) return;
+            const conn = connectedClients.get(currentUser.id);
+            const providedToken = payload?.token || conn?.sessionToken;
+            const session = validateChatSession(providedToken, currentUser.id);
+            if (!session) {
+              if (typeof payload?.clientMessageId === 'string' && payload.clientMessageId.trim()) {
+                ws.send(JSON.stringify({ type: 'chat:ack', payload: { clientMessageId: payload.clientMessageId.trim(), ok: false, error: 'Invalid or expired session' } }));
+              }
+              ws.send(JSON.stringify({ type: 'auth:error', payload: { error: 'Invalid or expired session' } }));
+              return;
+            }
+            const { channel, text, urgent, flightTag, standTag, gateTag, isPrivate, recipientId, recipientName, recipientRole, recipientStation, replyTo, clientMessageId: rawClientMessageId } = payload;
+            if (!text || !text.trim()) {
+              if (typeof rawClientMessageId === 'string' && rawClientMessageId.trim()) {
+                ws.send(JSON.stringify({ type: 'chat:ack', payload: { clientMessageId: rawClientMessageId.trim(), ok: false, error: 'Message text is required' } }));
+              }
+              return;
+            }
+
+            const resolvedClientMessageId = (typeof rawClientMessageId === 'string' && rawClientMessageId.trim())
+              ? rawClientMessageId.trim()
+              : `cmsg-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
+            const idempotencyKey = `${currentUser.id}:${resolvedClientMessageId}`;
+            const existingId = chatMessageIdempotency.get(idempotencyKey);
+            const existingMsg = existingId
+              ? chatMessages.find((m) => m.id === existingId)
+              : chatMessages.find((m) => m.userId === currentUser.id && m.clientMessageId === resolvedClientMessageId);
+            if (existingMsg) {
+              ws.send(JSON.stringify({ type: 'chat:ack', payload: { clientMessageId: resolvedClientMessageId, ok: true, messageId: existingMsg.id, message: existingMsg } }));
+              return;
+            }
 
             const isDirect = Boolean(isPrivate || channel?.startsWith('dm:'));
             const newMsg: ChatMessage = {
               id: `msg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+              clientMessageId: resolvedClientMessageId,
               channel: channel || 'aocc-general',
               userId: currentUser.id,
               userName: currentUser.name,
@@ -3832,6 +3971,7 @@ async function startServer() {
             if (chatMessages.length > 2000) {
               chatMessages.shift();
             }
+            chatMessageIdempotency.set(idempotencyKey, newMsg.id);
 
             if (isDirect) {
               const msgStr = JSON.stringify({ type: 'chat:message', payload: newMsg });
@@ -3848,6 +3988,11 @@ async function startServer() {
               });
             } else {
               broadcast('chat:message', newMsg);
+            }
+            try {
+              ws.send(JSON.stringify({ type: 'chat:ack', payload: { clientMessageId: resolvedClientMessageId, ok: true, messageId: newMsg.id, message: newMsg } }));
+            } catch {
+              // ignore ack send errors
             }
             break;
           }

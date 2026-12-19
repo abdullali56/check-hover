@@ -61,6 +61,10 @@ export interface ChatMessage {
   };
   editedAt?: number;
   isDeleted?: boolean;
+  clientMessageId?: string;
+  deliveryStatus?: 'pending' | 'sent' | 'failed';
+  failed?: boolean;
+  pending?: boolean;
 }
 
 export interface DirectMessageInfo {

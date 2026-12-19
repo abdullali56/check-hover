@@ -969,7 +969,7 @@ export const NotebookTextTool: React.FC<NotebookTextToolProps> = ({
         {/* Mobile backdrop */}
         {sidebarOpen && (
           <div
-            className="sm:hidden fixed inset-0 z-20 bg-black/30"
+            className="sm:hidden fixed inset-0 z-20 bg-[var(--theme-overlay)]"
             onClick={() => setSidebarOpen(false)}
             aria-hidden="true"
           />

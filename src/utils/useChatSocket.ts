@@ -122,6 +122,64 @@ function stripSharedTheme(settings: Record<string, any> | null | undefined): Rec
   return rest;
 }
 
+export function reconcileIncomingChatMessage(prev: ChatMessage[], payload: ChatMessage): ChatMessage[] {
+  if (!payload || !payload.id) return prev;
+  const existingByIdx = prev.findIndex((m) => m.id === payload.id);
+  if (existingByIdx >= 0) {
+    const next = [...prev];
+    next[existingByIdx] = { ...next[existingByIdx], ...payload, deliveryStatus: 'sent', failed: false, pending: false };
+    return next;
+  }
+  if (payload.clientMessageId) {
+    const pendingIdx = prev.findIndex(
+      (m) => m.clientMessageId === payload.clientMessageId && (m.deliveryStatus === 'pending' || m.pending)
+    );
+    if (pendingIdx >= 0) {
+      const next = [...prev];
+      next[pendingIdx] = { ...payload, clientMessageId: payload.clientMessageId, deliveryStatus: 'sent', failed: false, pending: false };
+      return next;
+    }
+    if (prev.some((m) => m.clientMessageId === payload.clientMessageId)) {
+      return prev;
+    }
+  }
+  return [...prev, { ...payload, deliveryStatus: payload.deliveryStatus || 'sent', failed: false, pending: false }];
+}
+
+export function applyChatAck(prev: ChatMessage[], payload: any, currentUserId: string): ChatMessage[] {
+  if (!payload?.clientMessageId) return prev;
+  const cmi = payload.clientMessageId;
+  const optimisticId = `${currentUserId}:${cmi}`;
+  const idx = prev.findIndex((m) => m.clientMessageId === cmi || m.id === optimisticId);
+  if (payload.ok) {
+    const canonicalId = payload.messageId || payload.message?.id || (idx >= 0 ? prev[idx].id : optimisticId);
+    if (idx >= 0) {
+      const next = [...prev];
+      next[idx] = {
+        ...next[idx],
+        ...(payload.message || {}),
+        id: canonicalId,
+        clientMessageId: cmi,
+        deliveryStatus: 'sent',
+        failed: false,
+        pending: false,
+      };
+      return next;
+    }
+    const msg = payload.message;
+    if (msg && !prev.some((m) => m.id === msg.id)) {
+      return [...prev, { ...msg, clientMessageId: cmi, deliveryStatus: 'sent', failed: false, pending: false }];
+    }
+    return prev;
+  }
+  if (idx >= 0) {
+    const next = [...prev];
+    next[idx] = { ...next[idx], deliveryStatus: 'failed', failed: true, pending: false };
+    return next;
+  }
+  return prev;
+}
+
 export function useChatSocket() {
   const [users, setUsers] = useState<ChatUser[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -184,6 +242,7 @@ export function useChatSocket() {
   const buzzTimeoutRef = useRef<any>(null);
   const currentUserRef = useRef<ChatUser | null>(currentUser);
   currentUserRef.current = currentUser;
+  const sessionTokenRef = useRef<string | null>(null);
 
   // Stable Connect function (Never recreated on state changes to prevent reconnect loops)
   const connect = useCallback(() => {
@@ -213,7 +272,7 @@ export function useChatSocket() {
           ws.send(
             JSON.stringify({
               type: 'user:join',
-              payload: { ...stripUserPreferences(profile), id: persistentId },
+              payload: { ...stripUserPreferences(profile), id: persistentId, token: sessionTokenRef.current },
             })
           );
         } else {
@@ -221,7 +280,7 @@ export function useChatSocket() {
           ws.send(
             JSON.stringify({
               type: 'user:identify',
-              payload: { id: persistentId },
+              payload: { id: persistentId, token: sessionTokenRef.current },
             })
           );
         }
@@ -445,13 +504,16 @@ export function useChatSocket() {
                     break;
                   }
                 }
+                let shouldNotify = false;
                 setMessages((prev) => {
-                  // Idempotency: avoid duplicate messages
-                  if (prev.some((m) => m.id === payload.id)) return prev;
-                  return [...prev, payload];
+                  const alreadyPresent = prev.some(
+                    (m) => m.id === payload.id || (payload.clientMessageId && m.clientMessageId === payload.clientMessageId)
+                  );
+                  shouldNotify = !alreadyPresent;
+                  return reconcileIncomingChatMessage(prev, payload);
                 });
-                // Increment unread if message not from current user
-                if (payload.userId !== currentUserRef.current?.id) {
+                // Increment unread if message not from current user and newly added
+                if (shouldNotify && payload.userId !== currentUserRef.current?.id) {
                   setUnreadCount((c) => c + 1);
                   playChatNotificationSound();
                   setLatestIncomingMessage({
@@ -465,6 +527,23 @@ export function useChatSocket() {
                     setLatestIncomingMessage(null);
                   }, 6000);
                 }
+              }
+              break;
+            }
+
+            case 'auth:session': {
+              if (payload?.token) {
+                sessionTokenRef.current = payload.token;
+              }
+              break;
+            }
+            case 'auth:error': {
+              console.warn('[Chat] Auth error:', payload?.error);
+              break;
+            }
+            case 'chat:ack': {
+              if (payload?.clientMessageId) {
+                setMessages((prev) => applyChatAck(prev, payload, currentUserRef.current?.id || ''));
               }
               break;
             }
@@ -594,10 +673,7 @@ export function useChatSocket() {
     bc.onmessage = (event) => {
       const { type, payload } = event.data || {};
       if (type === 'chat:message' && payload?.id) {
-        setMessages((prev) => {
-          if (prev.some((m) => m.id === payload.id)) return prev;
-          return [...prev, payload];
-        });
+        setMessages((prev) => reconcileIncomingChatMessage(prev, payload));
       }
     };
     return () => bc.close();
@@ -610,7 +686,8 @@ export function useChatSocket() {
     const pollChatState = async () => {
       try {
         const me = currentUserRef.current;
-        const query = me?.id ? `?userId=${encodeURIComponent(me.id)}&userName=${encodeURIComponent(me.name || '')}` : '';
+        const token = sessionTokenRef.current;
+        const query = me?.id ? `?userId=${encodeURIComponent(me.id)}&userName=${encodeURIComponent(me.name || '')}${token ? `&token=${encodeURIComponent(token)}` : ''}` : '';
         const res = await fetch(`/api/chat/state${query}`);
         if (res.ok) {
           const data = await res.json();
@@ -630,15 +707,16 @@ export function useChatSocket() {
               return incoming;
             });
           }
-          if (Array.isArray(data.messages)) {
+                    if (Array.isArray(data.messages)) {
             setMessages((prev) => {
-              const prevMap = new Map<string, ChatMessage>();
-              prev.forEach((m) => prevMap.set(m.id, m));
-              data.messages.forEach((m: ChatMessage) => prevMap.set(m.id, m));
-              const merged = Array.from(prevMap.values()).sort((a, b) => a.timestamp - b.timestamp);
+              let next = prev;
+              for (const m of data.messages as ChatMessage[]) {
+                next = reconcileIncomingChatMessage(next, m);
+              }
+              const merged = [...next].sort((a, b) => a.timestamp - b.timestamp);
               if (
                 prev.length === merged.length &&
-                prev.every((m, i) => m.id === merged[i].id && m.text === merged[i].text && m.isPinned === merged[i].isPinned)
+                prev.every((m, i) => m.id === merged[i].id && m.text === merged[i].text && m.isPinned === merged[i].isPinned && m.deliveryStatus === merged[i].deliveryStatus)
               ) {
                 return prev;
               }
@@ -748,10 +826,10 @@ export function useChatSocket() {
 
       if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
         socketRef.current.send(
-          JSON.stringify({
-            type: 'user:join',
-            payload: stripUserPreferences(updated),
-          })
+                      JSON.stringify({
+              type: 'user:join',
+              payload: { ...stripUserPreferences(updated), token: sessionTokenRef.current },
+            })
         );
       }
     },
@@ -867,7 +945,7 @@ export function useChatSocket() {
           socketRef.current.send(
             JSON.stringify({
               type: 'user:join',
-              payload: stripUserPreferences(me),
+              payload: { ...stripUserPreferences(me), token: sessionTokenRef.current },
             })
           );
         }
@@ -966,6 +1044,14 @@ export function useChatSocket() {
       const isDm = Boolean(options?.isPrivate || targetChannel.startsWith('dm:'));
       const targetDmUser = isDm ? (options?.recipientId ? users.find((u) => u.id === options.recipientId) || activeDms[targetChannel] : activeDms[targetChannel]) : null;
 
+      const providedClientMessageId = (options as any)?.clientMessageId;
+      const clientMessageId =
+        typeof providedClientMessageId === 'string' && providedClientMessageId.trim()
+          ? providedClientMessageId.trim()
+          : typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `cmsg-${Date.now()}-${Math.random().toString(36).substring(2, 10)}`;
+
       const payload = {
         channel: targetChannel,
         text: text.trim(),
@@ -979,11 +1065,18 @@ export function useChatSocket() {
         recipientRole: targetDmUser?.role,
         recipientStation: targetDmUser?.station,
         replyTo: (options as any)?.replyTo,
+        clientMessageId,
+        token: sessionTokenRef.current,
       };
 
       const persistentId = getOrCreateClientId();
+      const senderId = user?.id || persistentId;
+      const optimisticId = `${senderId}:${clientMessageId}`;
       const newMsg: ChatMessage = {
-        id: `msg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+        id: optimisticId,
+        clientMessageId,
+        deliveryStatus: 'pending',
+        pending: true,
         channel: targetChannel,
         userId: user?.id || persistentId,
         userName: user?.name || 'AOCC Duty Controller',
@@ -1024,7 +1117,20 @@ export function useChatSocket() {
       }
 
       if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
-        socketRef.current.send(JSON.stringify({ type: 'chat:send', payload }));
+        try {
+          socketRef.current.send(JSON.stringify({ type: 'chat:send', payload }));
+        } catch (e) {
+          console.error('[Chat] WebSocket send error:', e);
+          setMessages((prev) => {
+            const idx = prev.findIndex((m) => m.clientMessageId === clientMessageId);
+            if (idx >= 0) {
+              const next = [...prev];
+              next[idx] = { ...next[idx], deliveryStatus: 'failed', failed: true, pending: false };
+              return next;
+            }
+            return prev;
+          });
+        }
       } else {
         // Fallback to REST API
         fetch('/api/chat/messages', {
@@ -1039,8 +1145,39 @@ export function useChatSocket() {
             userStation: newMsg.userStation,
             userColor: newMsg.userColor,
             userStatus: newMsg.userStatus,
+            clientMessageId,
+            token: sessionTokenRef.current,
           }),
-        }).catch((e) => console.error('[Chat] HTTP send fallback error:', e));
+        })
+          .then(async (res) => {
+            if (!res.ok) throw new Error('http_error');
+            const data = await res.json().catch(() => ({}));
+            const serverMsg = data?.message;
+            setMessages((prev) => {
+              if (serverMsg) {
+                return reconcileIncomingChatMessage(prev, serverMsg);
+              }
+              const idx = prev.findIndex((m) => m.clientMessageId === clientMessageId);
+              if (idx >= 0) {
+                const next = [...prev];
+                next[idx] = { ...next[idx], deliveryStatus: 'sent', failed: false, pending: false };
+                return next;
+              }
+              return prev;
+            });
+          })
+          .catch((e) => {
+            console.error('[Chat] HTTP send fallback error:', e);
+            setMessages((prev) => {
+              const idx = prev.findIndex((m) => m.clientMessageId === clientMessageId);
+              if (idx >= 0) {
+                const next = [...prev];
+                next[idx] = { ...next[idx], deliveryStatus: 'failed', failed: true, pending: false };
+                return next;
+              }
+              return prev;
+            });
+          });
       }
     },
     [currentChannel, activeDms, users]
