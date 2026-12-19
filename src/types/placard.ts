@@ -37,6 +37,8 @@ export interface FlightPlacardEntry {
   feedDxbTimestamp?: string;
   sourceConcourse?: string; // Auto Placard source concourse (e.g. 'A', 'B', 'C')
   isManualDestinationOverride?: boolean; // True when operator manually edited Destination Name locally
+  isManualGateOverride?: boolean; // True when operator manually typed/edited the gate (never auto-overwritten)
+  liveGateConflict?: string; // Authoritative live gate when it differs from a manual gate override
 }
 
 /**

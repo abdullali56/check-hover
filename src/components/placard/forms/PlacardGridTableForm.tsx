@@ -833,6 +833,8 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
       if (!isMisconnect) {
         currentFlight.gate = '';
       }
+      currentFlight.isManualGateOverride = false;
+      currentFlight.liveGateConflict = undefined;
       currentFlight.stand = undefined;
       currentFlight.etd = undefined;
       currentFlight.recordId = undefined;
@@ -1094,6 +1096,8 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
       if (!isMisconnect) {
         currentFlight.gate = '';
       }
+      currentFlight.isManualGateOverride = false;
+      currentFlight.liveGateConflict = undefined;
       currentFlight.stand = undefined;
       currentFlight.etd = undefined;
       currentFlight.recordId = undefined;
@@ -1134,6 +1138,10 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
           }
           if (lookupResult.recordId) {
             currentFlight.recordId = lookupResult.recordId;
+          }
+          // Automatic row: capture the authoritative live gate. Manual overrides are never touched.
+          if (!isMisconnect && !currentFlight.isManualGateOverride && lookupResult.gate && lookupResult.gate !== 'Unassigned') {
+            currentFlight.gate = DestinationLookupService.normalizeGate(lookupResult.gate);
           }
           if (lookupResult.stand) {
             currentFlight.stand = lookupResult.stand;
@@ -1190,6 +1198,8 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
       if (!isMisconnect) {
         currentFlight.gate = '';
       }
+      currentFlight.isManualGateOverride = false;
+      currentFlight.liveGateConflict = undefined;
       currentFlight.stand = undefined;
       currentFlight.etd = undefined;
       currentFlight.recordId = undefined;
@@ -1221,6 +1231,10 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
             }
             if (lookupResult.recordId) {
               currentFlight.recordId = lookupResult.recordId;
+            }
+            // Automatic row: capture the authoritative live gate. Manual overrides are never touched.
+            if (!isMisconnect && !currentFlight.isManualGateOverride && lookupResult.gate && lookupResult.gate !== 'Unassigned') {
+              currentFlight.gate = DestinationLookupService.normalizeGate(lookupResult.gate);
             }
             if (lookupResult.stand) {
               currentFlight.stand = lookupResult.stand;
@@ -1262,7 +1276,13 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
       }
     } else if (field === 'gate') {
       if (!isMisconnect) {
-        currentFlight.gate = DestinationLookupService.normalizeGate(value);
+        const normalizedManualGate = DestinationLookupService.normalizeGate(value);
+        currentFlight.gate = normalizedManualGate;
+        // Operator typed the gate: treat as a deliberate manual override, never silently overwritten.
+        currentFlight.isManualGateOverride = true;
+        if (currentFlight.liveGateConflict && DestinationLookupService.normalizeGate(currentFlight.liveGateConflict) === normalizedManualGate) {
+          currentFlight.liveGateConflict = undefined;
+        }
       }
     } else if (field === 'passengerInfo') {
       currentFlight.passengerInfo = value;
@@ -1564,6 +1584,8 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
           : (lookupResult.fullDestination || targetFlight.fullDestination),
         isManualDestinationOverride: keepManualDest ? true : false,
         gate: capturedGate,
+        isManualGateOverride: false,
+        liveGateConflict: undefined,
         recordId: lookupResult.recordId,
         etd: lookupResult.etd,
         stand: lookupResult.stand,
@@ -1645,6 +1667,8 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
             : (lookupResult.fullDestination || target.fullDestination),
           isManualDestinationOverride: keepManualDest ? true : false,
           gate: capturedGate,
+          isManualGateOverride: false,
+          liveGateConflict: undefined,
           recordId: lookupResult.recordId,
           etd: lookupResult.etd,
           stand: lookupResult.stand,
@@ -1697,6 +1721,8 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
         destinationCode: destCode,
         fullDestination: fullDest,
         gate,
+        isManualGateOverride: false,
+        liveGateConflict: undefined,
         stand: masterLookup?.stand || dep.aircraftParkingPosition || '',
         etd: masterLookup?.etd || '',
         recordId: masterLookup?.recordId || dep.aodbUniqueField,
@@ -2653,6 +2679,14 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
                           }`}
                           style={isLight ? { backgroundColor: '#FFFFFF', color: '#0F172A' } : { backgroundColor: '#0f172a', color: '#FFFFFF' }}
                         />
+                        {!isMisconnect && flight.liveGateConflict && (
+                          <span
+                            className="block text-[9px] font-mono font-bold text-amber-500 leading-tight pt-0.5"
+                            title={`Manual gate preserved. Current live gate is ${flight.liveGateConflict}.`}
+                          >
+                            ⚠ Manual override · Live: {flight.liveGateConflict}
+                          </span>
+                        )}
                       </td>
                     )}
 

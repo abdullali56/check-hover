@@ -5,7 +5,7 @@ import { resolveArrivalMapping } from '../utils/standGateMapping';
 import { StandGateStore, useStandGateStore } from '../utils/standGateStore';
 import { EmptyOrUnavailable } from './EmptyOrUnavailable';
 import { FlightDetailsModal } from './FlightDetailsModal';
-import { PlaneLanding, ArrowUpDown, ChevronDown, MapPin, Edit3, PlusCircle, ExternalLink, Clock, Building2, AlertTriangle, Filter, Radio, Check, CheckSquare, Square, FileText, X } from 'lucide-react';
+import { PlaneLanding, ArrowUpDown, ChevronDown, ChevronRight, MapPin, Edit3, PlusCircle, ExternalLink, Clock, Building2, AlertTriangle, Filter, Radio, Check, CheckSquare, Square, FileText, X } from 'lucide-react';
 import { getFlightPlacardHistory } from '../utils/placardHistoryUtils';
 import { SavedPlacardModal } from './placard/SavedPlacardModal';
 import { SavedArrangement } from '../types/placard';
@@ -1446,7 +1446,7 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
                 title="Hide Notebook.txt"
                 aria-label="Hide Notebook.txt"
               >
-                <X className="w-3.5 h-3.5" />
+                <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
             <div className="flex-1 min-h-0 flex flex-col">

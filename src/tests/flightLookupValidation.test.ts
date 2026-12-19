@@ -534,6 +534,39 @@ export function runFlightLookupValidationTests() {
     ek338Exact?.destinationCode === 'CEB/CRK'
   );
 
+  // =========================================================================
+  // 9. LIVE FEED DESTINATION CODES THAT MUST RESOLVE TO CITY NAMES
+  // =========================================================================
+  const newlyApprovedDestinations: Array<{ code: string; name: string }> = [
+    { code: 'NBJ', name: 'LUANDA' },
+    { code: 'TLV', name: 'TEL AVIV' },
+    { code: 'BSZ', name: 'BISHKEK' },
+    { code: 'GRV', name: 'GROZNY' },
+    { code: 'KHT', name: 'KHOST' },
+    { code: 'KRR', name: 'KRASNODAR' },
+    { code: 'LYP', name: 'FAISALABAD' },
+    { code: 'OGZ', name: 'VLADIKAVKAZ' },
+    { code: 'PHH', name: 'POKHARA' },
+    { code: 'RMO', name: 'CHISINAU' },
+  ];
+  for (const { code, name } of newlyApprovedDestinations) {
+    assert(
+      `Live feed destination ${code} resolves to ${name} (not code only)`,
+      DestinationLookupService.lookupSingleSector(code) === name &&
+        DestinationLookupService.lookup(code) === name
+    );
+  }
+  const ek793LiveRouting = FlightRoutingService.resolveRouting('EK793', undefined, 'NBJ');
+  assert(
+    'EK793 with live feed destination NBJ shows LUANDA',
+    ek793LiveRouting.fullDestinationDisplay === 'LUANDA'
+  );
+  const tlvLiveRouting = FlightRoutingService.resolveRouting('FZ1015', undefined, 'TLV');
+  assert(
+    'FZ1015 with live feed destination TLV shows TEL AVIV',
+    tlvLiveRouting.fullDestinationDisplay === 'TEL AVIV'
+  );
+
   console.log(`=== [TEST COMPLETE] Passed: ${passed}, Failed: ${failed} ===`);
   if (failed > 0) {
     process.exit(1);

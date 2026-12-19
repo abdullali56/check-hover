@@ -138,6 +138,7 @@ export const APPROVED_DESTINATIONS: Record<string, string> = {
   NCU: 'NUKUS',
   TMJ: 'TERMEZ',
   FRU: 'BISHKEK',
+  BSZ: 'BISHKEK',
   OSS: 'OSH',
   DYU: 'DUSHANBE',
   LBD: 'KHUJAND',
@@ -150,6 +151,9 @@ export const APPROVED_DESTINATIONS: Record<string, string> = {
   BUS: 'BATUMI',
   KUT: 'KUTAISI',
   GYD: 'BAKU',
+  GRV: 'GROZNY',
+  KRR: 'KRASNODAR',
+  OGZ: 'VLADIKAVKAZ',
   KVD: 'GANJA',
   GBB: 'QABALA',
 
@@ -190,6 +194,7 @@ export const APPROVED_DESTINATIONS: Record<string, string> = {
   SHW: 'SHARURAH',
   EJH: 'AL WAJH',
   MCT: 'MUSCAT',
+  TLV: 'TEL AVIV',
   SLL: 'SALALAH',
   OHS: 'SOHAR',
   KHS: 'KHASAB',
@@ -229,6 +234,7 @@ export const APPROVED_DESTINATIONS: Record<string, string> = {
   GXF: 'SAYUN',
   SCT: 'SOCOTRA',
   KBL: 'KABUL',
+  KHT: 'KHOST',
   MZR: 'MAZAR-I-SHARIF',
   KDH: 'KANDAHAR',
 
@@ -287,6 +293,7 @@ export const APPROVED_DESTINATIONS: Record<string, string> = {
   ISB: 'ISLAMABAD',
   SKT: 'SIALKOT',
   MUX: 'MULTAN',
+  LYP: 'FAISALABAD',
   FSD: 'FAISALABAD',
   UET: 'QUETTA',
   PEW: 'PESHAWAR',
@@ -306,6 +313,7 @@ export const APPROVED_DESTINATIONS: Record<string, string> = {
   GAN: 'GAN ISLAND',
   KTM: 'KATHMANDU, TRIBHUVAN',
   PKR: 'POKHARA',
+  PHH: 'POKHARA',
   BWA: 'BHAIRAHAWA',
   PBH: 'PARO',
 
@@ -499,6 +507,7 @@ export const APPROVED_DESTINATIONS: Record<string, string> = {
   TGD: 'PODGORICA',
   TIV: 'TIVAT',
   KIV: 'CHISINAU',
+  RMO: 'CHISINAU',
   KBP: 'KYIV, BORYSPIL',
   IEV: 'KYIV, ZHULIANY',
   ODS: 'ODESA',
@@ -790,6 +799,7 @@ export const APPROVED_DESTINATIONS: Record<string, string> = {
   GBE: 'GABORONE',
   MPM: 'MAPUTO',
   LAD: 'LUANDA',
+  NBJ: 'LUANDA',
   LBV: 'LIBREVILLE',
   BZV: 'BRAZZAVILLE',
   PNR: 'POINTE-NOIRE',
@@ -2178,19 +2188,19 @@ export class DestinationLookupService {
 
     if (!destCode && !fullDest) return null;
 
-    const rawTime =
-      matchedFlight.scheduledoffblockTime ||
-      matchedFlight.actualOffBlockTime ||
-      matchedFlight.estimatedOffBlockTime ||
-      matchedFlight.scheduledOnblockTime ||
-      '';
+    // Authoritative operational timestamp: ATD/ATOT -> ETD -> STD (departures).
+    const rawTime = isArrival
+      ? (matchedFlight.actualOnBlockTime || matchedFlight.actualLandingTime || matchedFlight.estimatedOnBlockTime || matchedFlight.scheduledOnblockTime || '')
+      : (matchedFlight.actualOffBlockTime || matchedFlight.actualTakeOffTime || matchedFlight.estimatedOffBlockTime || matchedFlight.scheduledoffblockTime || '');
 
     const { feedUtc, feedDxb } = parseFeedTimestampToDxb(rawTime);
     const masterDetails = resolveMasterFlightOperationalDetails(matchedFlight);
 
+    // ETD when valid/applicable, otherwise STD (never the actual time for the ETD label).
+    const etdSource = matchedFlight.estimatedOffBlockTime || matchedFlight.scheduledoffblockTime || rawTime;
     let etd = '';
-    if (rawTime) {
-      const match = rawTime.match(/T(\d{2}:\d{2})/);
+    if (etdSource) {
+      const match = etdSource.match(/T(\d{2}:\d{2})/);
       if (match) etd = match[1];
     }
 
@@ -3004,7 +3014,7 @@ export class DestinationLookupService {
    * Eliminates proximityMinutes / timestamp-proximity ranking completely and
    * audits any gate mismatch against the Master Record.
    */
-  public static investigateFlightRecords(flightNumber: string, liveFlights?: DxbRawFlight[]): any[] {
+  public static investigateFlightRecords(flightNumber: string, liveFlights?: DxbRawFlight[], nowMs = Date.now()): any[] {
     const parsed = parseCanonicalFlightQuery(flightNumber, 'EK');
     if (!parsed) return [];
 
@@ -3019,14 +3029,14 @@ export class DestinationLookupService {
       parsed.airlineCode
     );
 
-    const masterDetails = masterFlight ? resolveMasterFlightOperationalDetails(masterFlight) : null;
+    const masterDetails = masterFlight ? resolveMasterFlightOperationalDetails(masterFlight, nowMs) : null;
     const masterGateNorm = masterDetails ? normalizeGateCode(masterDetails.gate) : '';
 
     // 1. Live Departures Feed candidate breakdown (Master Operational Record ranked #0)
     candidateFlights.forEach((f) => {
       const isDep = f.arrivalDepartureFlag === 'D' || f.aviation === 'departure';
       if (isExactCanonicalFlightMatch(f, parsed)) {
-        const details = resolveMasterFlightOperationalDetails(f);
+        const details = resolveMasterFlightOperationalDetails(f, nowMs);
         const time = details.scheduledTime || 0;
         const dxbTime = parseFeedTimestampToDxb(time);
         const isMaster = Boolean(

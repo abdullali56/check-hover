@@ -14,11 +14,16 @@ import {
   getGlobalLiveFlights,
   getActivePlacardState,
   getDisplayedDepartureFlights,
+  setActivePlacardState,
+  subscribeGlobalLiveFlights,
 } from '../utils/liveFlightsStore';
 import {
   selectMasterDepartureRecord,
   resolveMasterFlightOperationalDetails,
+  parseDxbFlightDateTime,
+  parseCanonicalFlightQuery,
 } from '../utils/flightUtils';
+import { FlightNormalizationLookupService } from './FlightNormalizationLookupService';
 
 /**
  * Normalizes gate strings (e.g. "Gate A9" -> "A9", "gate b20" -> "B20")
@@ -73,23 +78,20 @@ export function parseFeedTimestampToDxb(raw?: string | number | Date | null): {
     };
   }
 
-  let date: Date;
+  let date: Date | null = null;
   if (typeof raw === 'number') {
     date = new Date(raw);
   } else if (raw instanceof Date) {
     date = raw;
   } else {
     const rawStr = String(raw).trim();
-    if (rawStr.endsWith('Z') || rawStr.includes('+') || (rawStr.includes('-') && rawStr.includes('T') && rawStr.lastIndexOf('-') > 10)) {
-      date = new Date(rawStr);
-    } else if (rawStr.includes('T')) {
-      date = new Date(rawStr + 'Z');
-    } else {
-      date = new Date(rawStr);
-    }
+    // AODB/FIS feed timestamps carry Dubai wall-clock time (even with a trailing Z).
+    // Use the same +04:00 convention as parseDxbFlightDateTime so timestamps and
+    // countdowns share one absolute time basis (no accidental double timezone shift).
+    date = parseDxbFlightDateTime(rawStr) || new Date(rawStr);
   }
 
-  if (isNaN(date.getTime())) {
+  if (!date || isNaN(date.getTime())) {
     date = new Date();
   }
 
@@ -248,27 +250,160 @@ export class GateSynchronizationService {
     return [];
   }
 
+  private static listeners = new Set<() => void>();
+  private static liveBridgeAttached = false;
+
+  private static attachLiveBridge(): void {
+    if (this.liveBridgeAttached) return;
+    this.liveBridgeAttached = true;
+    subscribeGlobalLiveFlights(() => {
+      // Reconcile the active placard with the authoritative snapshot, then notify consumers.
+      try {
+        this.synchronizeAllPlacardGates();
+      } catch {}
+      this.listeners.forEach((listener) => {
+        try {
+          listener();
+        } catch {}
+      });
+    });
+  }
+
   public static clearGateSyncLogs(): void {}
 
-  public static subscribe(_listener: () => void): () => void {
-    return () => {};
+  public static subscribe(listener: () => void): () => void {
+    this.attachLiveBridge();
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
   }
 
+  /**
+   * Returns the authoritative current departure gate for an exact canonical flight.
+   * Uses discrete exact matching only (never fuzzy/prefix/stand-derived unless approved mapping).
+   */
   public static getLiveGateForFlight(
-    _flightNumberInput?: string,
-    _airlineCodeInput = 'EK',
-    _liveFlights?: DxbRawFlight[]
+    flightNumberInput?: string,
+    airlineCodeInput = 'EK',
+    liveFlights?: DxbRawFlight[]
   ): string | undefined {
-    return undefined;
+    const rawInput = (flightNumberInput || '').trim();
+    if (!rawInput) return undefined;
+
+    const airline = (airlineCodeInput || 'EK').trim().toUpperCase();
+    const upper = rawInput.toUpperCase().replace(/\s+/g, '');
+    // Preserve explicit airline prefix; otherwise prefix the row's airline code.
+    const fullQuery = /^[A-Z]{2,3}\d/.test(upper) || /^[A-Z]\d\d/.test(upper) ? upper : `${airline}${upper}`;
+
+    const parsed = parseCanonicalFlightQuery(fullQuery, airline);
+    if (!parsed) return undefined;
+
+    const candidates = liveFlights && liveFlights.length > 0 ? liveFlights : getGlobalLiveFlights();
+    if (!Array.isArray(candidates) || candidates.length === 0) return undefined;
+
+    const master = selectMasterDepartureRecord(
+      candidates,
+      parsed.fullFlightNumber,
+      getDisplayedDepartureFlights(),
+      parsed.airlineCode
+    );
+    if (!master) return undefined;
+
+    const details = resolveMasterFlightOperationalDetails(master);
+    const gate = normalizeGateCode(details.gate);
+    if (!gate || gate === 'UNASSIGNED') return undefined;
+    return gate;
   }
 
-  public static synchronizeAllPlacardGates(_liveFlights?: DxbRawFlight[]): {
+  /**
+   * Automatic rows are safe to update from the live feed. Deliberate manual
+   * gate overrides are locked and only flagged when they conflict with live data.
+   */
+  public static isAutomaticPlacardEntry(entry?: import('../types/placard').FlightPlacardEntry | null): boolean {
+    if (!entry) return false;
+    if (entry.isManualGateOverride === true) return false;
+    if (entry.isManualGateOverride === false) return true;
+    // Legacy rows bound to a master record are automatic; unbound legacy rows are preserved.
+    return Boolean(entry.recordId);
+  }
+
+  public static synchronizeAllPlacardGates(liveFlights?: DxbRawFlight[]): {
     updatedCount: number;
     lockedCount: number;
     syncedCount: number;
     staleCount: number;
   } {
-    return { updatedCount: 0, lockedCount: 0, syncedCount: 0, staleCount: 0 };
+    const result = { updatedCount: 0, lockedCount: 0, syncedCount: 0, staleCount: 0 };
+    const state = getActivePlacardState();
+    if (!state || !Array.isArray(state.flights) || state.flights.length === 0) return result;
+    if (state.placardType === 'MISCONNECT') return result;
+
+    const flights = liveFlights && liveFlights.length > 0 ? liveFlights : getGlobalLiveFlights();
+    if (!Array.isArray(flights) || flights.length === 0) return result;
+
+    let changed = false;
+    const nextFlights = state.flights.map((entry) => {
+      if (!entry) return entry;
+      const rawFlight = (entry.flightNumber || '').trim();
+      if (!rawFlight || rawFlight.includes('-') || rawFlight.includes('/')) return entry;
+
+      const airline = (entry.airlineCode || 'EK').trim().toUpperCase() || 'EK';
+      const liveGate = GateSynchronizationService.getLiveGateForFlight(rawFlight, airline, flights);
+      if (!liveGate) {
+        result.staleCount++;
+        // Missing/unknown live gate: keep the existing value (unassigned stays unassigned).
+        if (entry.liveGateConflict) {
+          changed = true;
+          return { ...entry, liveGateConflict: undefined };
+        }
+        return entry;
+      }
+
+      const currentGate = normalizeGateCode(entry.gate);
+      if (GateSynchronizationService.isAutomaticPlacardEntry(entry)) {
+        if (currentGate === liveGate && !entry.liveGateConflict) {
+          result.syncedCount++;
+          return entry;
+        }
+        result.updatedCount++;
+        changed = true;
+        return { ...entry, gate: liveGate, liveGateConflict: undefined };
+      }
+
+      // Manual override: never overwrite silently. Flag a conflict with the live gate.
+      if (currentGate && currentGate !== liveGate) {
+        result.lockedCount++;
+        const canonical = FlightNormalizationLookupService.normalizeLiveFlightKey({
+          flightNumber: rawFlight,
+          airlineCode_iata: airline,
+        });
+        GateSynchronizationService.logFlightRecordMismatch(
+          'Paging Placard (Manual Gate Override)',
+          canonical || `${airline}${rawFlight}`,
+          entry.recordId || '',
+          entry.gate || 'Unassigned',
+          liveGate,
+          'Departures Live Feed'
+        );
+        if (entry.liveGateConflict !== liveGate) {
+          changed = true;
+          return { ...entry, liveGateConflict: liveGate };
+        }
+        return entry;
+      }
+      result.syncedCount++;
+      if (entry.liveGateConflict) {
+        changed = true;
+        return { ...entry, liveGateConflict: undefined };
+      }
+      return entry;
+    });
+
+    if (changed) {
+      setActivePlacardState({ ...state, flights: nextFlights });
+    }
+    return result;
   }
 
   public static validateAllPlacardGates(_liveFlights?: DxbRawFlight[]): GateValidationReport {

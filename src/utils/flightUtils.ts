@@ -1664,7 +1664,8 @@ export function getFlightOperationalIso(flight: DxbRawFlight): string | undefine
   if (flight.arrivalDepartureFlag === 'A') {
     return flight.actualLandingTime || flight.actualOnBlockTime || flight.estimatedOnBlockTime || flight.scheduledOnblockTime;
   }
-  return flight.actualTakeOffTime || flight.actualOffBlockTime || flight.estimatedOffBlockTime || flight.scheduledoffblockTime;
+  // ATD (actual off-block) takes precedence over ATOT, then authorized ETD, then STD.
+  return flight.actualOffBlockTime || flight.actualTakeOffTime || flight.estimatedOffBlockTime || flight.scheduledoffblockTime;
 }
 
 /**
@@ -1681,7 +1682,7 @@ export function getFlightOperationalIso(flight: DxbRawFlight): string | undefine
 export function getFlightCountdown(flight: DxbRawFlight, nowMs = Date.now()): FlightCountdownInfo {
   const status = (flight.flightStatus || '').toLowerCase();
   const isArrival = flight.arrivalDepartureFlag === 'A';
-  const completed = isCompletedFlight(flight);
+  const completed = isCompletedFlight(flight, nowMs);
 
   if (status.includes('cancelled')) {
     return {
@@ -1699,18 +1700,28 @@ export function getFlightCountdown(flight: DxbRawFlight, nowMs = Date.now()): Fl
 
   // Completed Flight (Arrived / Landed / Departed)
   if (completed) {
-    const targetIso = getFlightOperationalIso(flight);
-    const targetDate = parseDxbFlightDateTime(targetIso);
-    const targetMs = targetDate ? targetDate.getTime() : nowMs;
-    const diffMs = targetMs - nowMs;
-    const diffMinutes = Math.round(diffMs / 60000);
-    const absM = Math.abs(diffMinutes);
+    // Only actual movement timestamps (ATD/ATOT or ATA) can prove an elapsed time.
+    // A confirmed departed/arrived flight must NEVER show a future countdown based on STD/ETD.
+    const actualIso = isArrival
+      ? (flight.actualOnBlockTime || flight.actualLandingTime)
+      : (flight.actualOffBlockTime || flight.actualTakeOffTime);
+    const targetIso = actualIso || getFlightOperationalIso(flight);
+    const targetDate = actualIso ? parseDxbFlightDateTime(actualIso) : null;
+    const targetMs = targetDate ? targetDate.getTime() : null;
+    const baseLabel = isArrival ? 'Arrived' : 'Departed';
 
-    let rawLabel = '';
-    if (isArrival) {
-      rawLabel = absM < 1 ? 'Arrived' : `Arrived ${formatHoursMinutes(absM)} ago`;
-    } else {
-      rawLabel = absM < 1 ? 'Departed' : `Departed ${formatHoursMinutes(absM)} ago`;
+    let rawLabel = baseLabel;
+    let diffMinutes = 0;
+    if (targetMs !== null) {
+      const diffMs = targetMs - nowMs;
+      diffMinutes = Math.round(diffMs / 60000);
+      if (diffMs > 60000) {
+        // Actual movement timestamp is ahead of the current clock: do not invent a future countdown.
+        rawLabel = baseLabel;
+      } else {
+        const absM = Math.abs(diffMinutes);
+        rawLabel = absM < 1 ? baseLabel : `${baseLabel} ${formatHoursMinutes(absM)} ago`;
+      }
     }
 
     return {
@@ -2524,26 +2535,61 @@ export function selectMasterDepartureRecord(
 
   const isDep = (f: DxbRawFlight) => f.arrivalDepartureFlag === 'D' || f.aviation === 'departure';
 
-  const candMatches = Array.isArray(candidates)
+  const todayDxbDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date(nowMs));
+  const recordDxbDate = (f: DxbRawFlight): string => {
+    const raw = f.scheduledoffblockTime || f.estimatedOffBlockTime || f.actualOffBlockTime || f.actualTakeOffTime || '';
+    const m = String(raw).trim().match(/^(\d{4}-\d{2}-\d{2})/);
+    return m ? m[1] : '';
+  };
+  // Prefer today's operational record. If today's is gone, keep the latest past record
+  // instead of jumping forward to tomorrow's flight just because today's time passed.
+  const preferOperationalDate = (list: DxbRawFlight[]): DxbRawFlight[] => {
+    if (list.length <= 1) return list;
+    const todayMatches = list.filter((f) => recordDxbDate(f) === todayDxbDate);
+    if (todayMatches.length > 0) return todayMatches;
+    const past = list.filter((f) => {
+      const d = recordDxbDate(f);
+      return Boolean(d) && d < todayDxbDate;
+    });
+    if (past.length > 0) {
+      const latest = past.reduce((max, f) => (recordDxbDate(f) > max ? recordDxbDate(f) : max), '');
+      return past.filter((f) => recordDxbDate(f) === latest);
+    }
+    const future = list.filter((f) => {
+      const d = recordDxbDate(f);
+      return Boolean(d) && d > todayDxbDate;
+    });
+    if (future.length > 0) {
+      const earliest = future.reduce((min, f) => (min === '' || recordDxbDate(f) < min ? recordDxbDate(f) : min), '');
+      return future.filter((f) => recordDxbDate(f) === earliest);
+    }
+    return list;
+  };
+
+  const candMatchesRaw = Array.isArray(candidates)
     ? candidates.filter((f) => isDep(f) && isExactCanonicalFlightMatch(f, parsed))
     : [];
+  const candMatches = preferOperationalDate(candMatchesRaw);
 
   // 1. Check flights currently displayed in Departures Live Feed FIRST
   if (Array.isArray(displayedDepartures) && displayedDepartures.length > 0) {
-    const displayedMatches = displayedDepartures.filter(
+    const displayedMatches = preferOperationalDate(displayedDepartures.filter(
       (f) => isDep(f) && isExactCanonicalFlightMatch(f, parsed)
-    );
+    ));
 
-    // Ensure displayed match belongs to current candidate pool if explicit candidates were passed
+    // Ensure displayed match belongs to current candidate pool if explicit candidates were passed.
+    // Resolve to the freshest candidate object so a stale displayed snapshot never overrides live data.
     const verifiedDisplayedMatches =
       candMatches.length > 0
-        ? displayedMatches.filter((dm) =>
-            candMatches.some(
-              (cm) =>
-                cm === dm ||
-                (Boolean(cm.aodbUniqueField) && cm.aodbUniqueField === dm.aodbUniqueField)
+        ? (displayedMatches
+            .map((dm) =>
+              candMatches.find(
+                (cm) =>
+                  cm === dm ||
+                  (Boolean(cm.aodbUniqueField) && cm.aodbUniqueField === dm.aodbUniqueField)
+              )
             )
-          )
+            .filter(Boolean) as DxbRawFlight[])
         : displayedMatches;
 
     if (verifiedDisplayedMatches.length > 0) {
@@ -2614,12 +2660,8 @@ export function resolveMasterFlightOperationalDetails(
   const mappedStand = cleanGateOrStand(mapping.mappedStand || mapping.stand);
   const resolvedStand = rawStand || mappedStand || '';
 
-  const scheduledTime =
-    flight.scheduledoffblockTime ||
-    flight.estimatedOffBlockTime ||
-    flight.actualOffBlockTime ||
-    flight.scheduledOnblockTime ||
-    '';
+  // Authoritative operational timestamp: ATD -> ATOT -> ETD -> STD (departures; arrivals use their own chain).
+  const scheduledTime = getFlightOperationalIso(flight) || '';
 
   const cleanFlt = (flight.flightNumber || '').trim().toUpperCase().replace(/\s+/g, '');
   const recordId = flight.aodbUniqueField || `${cleanFlt || 'FLT'}-${scheduledTime || '0'}`;

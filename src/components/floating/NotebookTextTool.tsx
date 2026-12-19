@@ -38,10 +38,10 @@ import {
   Save,
   Undo2,
   Redo2,
-  ListOrdered,
   AlertTriangle,
   ChevronUp,
   ChevronDown,
+  Pin,
 } from 'lucide-react';
 
 interface NotebookTextToolProps {
@@ -58,6 +58,7 @@ export const NotebookTextTool: React.FC<NotebookTextToolProps> = ({
   windowId,
   registerUnsavedChecker,
   unregisterUnsavedChecker,
+  isFloatingWindow,
 }) => {
   useDXBTheme();
 
@@ -85,7 +86,15 @@ export const NotebookTextTool: React.FC<NotebookTextToolProps> = ({
   const [replaceTerm, setReplaceTerm] = useState<string>('');
   const [findMatchIdx, setFindMatchIdx] = useState<number>(0);
   const [copied, setCopied] = useState<boolean>(false);
-  const [showMobileDrawer, setShowMobileDrawer] = useState<boolean>(false);
+  const [showFilter, setShowFilter] = useState<boolean>(true);
+  const [showNewNote, setShowNewNote] = useState<boolean>(true);
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
+  const [sidebarPinned, setSidebarPinned] = useState<boolean>(false);
+  const [searchScope, setSearchScope] = useState<'all' | 'title' | 'content'>('all');
+  const [filterMode, setFilterMode] = useState<'all' | 'recent' | 'favorites' | 'categories' | 'lastModified'>('all');
+  const [starred, setStarred] = useState<Set<string>>(new Set());
+  const sidebarTimerRef = useRef<number | null>(null);
+  const sidebarRef = useRef<HTMLElement | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState<string>('');
   const [cursorPos, setCursorPos] = useState<{ line: number; col: number }>({ line: 1, col: 1 });
@@ -100,7 +109,6 @@ export const NotebookTextTool: React.FC<NotebookTextToolProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const gutterRef = useRef<HTMLDivElement | null>(null);
 
   const notify = useCallback((text: string, type: 'info' | 'warn' | 'error' = 'info') => {
     setStatusNotice({ text, type });
@@ -111,6 +119,46 @@ export const NotebookTextTool: React.FC<NotebookTextToolProps> = ({
     const t = setTimeout(() => setStatusNotice(null), 4000);
     return () => clearTimeout(t);
   }, [statusNotice]);
+
+  const clearSidebarTimer = useCallback(() => {
+    if (sidebarTimerRef.current) {
+      clearTimeout(sidebarTimerRef.current);
+      sidebarTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleSidebarCollapse = useCallback(() => {
+    if (sidebarPinned) return;
+    clearSidebarTimer();
+    sidebarTimerRef.current = window.setTimeout(() => {
+      if (sidebarRef.current && sidebarRef.current.contains(document.activeElement)) {
+        scheduleSidebarCollapse();
+        return;
+      }
+      setSidebarOpen(false);
+    }, 400);
+  }, [sidebarPinned, clearSidebarTimer]);
+
+  useEffect(() => {
+    if (sidebarPinned) {
+      setSidebarOpen(true);
+      clearSidebarTimer();
+    }
+  }, [sidebarPinned, clearSidebarTimer]);
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && sidebarOpen && !sidebarPinned) {
+        setSidebarOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [sidebarOpen, sidebarPinned]);
+
+  useEffect(() => {
+    return () => clearSidebarTimer();
+  }, [clearSidebarTimer]);
 
   const activeNote = useMemo(() => {
     if (!state.activeNoteId) return undefined;
@@ -173,14 +221,42 @@ export const NotebookTextTool: React.FC<NotebookTextToolProps> = ({
     [notify, savedSnapshots]
   );
 
-  const filteredNotes = useMemo(() => {
+  const searchedNotes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return state.notes;
-    return state.notes.filter(
-      (n) =>
-        n.filename.toLowerCase().includes(q) || n.content.toLowerCase().includes(q)
+    let base = state.notes;
+    if (q) {
+      base = base.filter((n) => {
+        if (searchScope === 'title') return n.filename.toLowerCase().includes(q);
+        if (searchScope === 'content') return n.content.toLowerCase().includes(q);
+        return n.filename.toLowerCase().includes(q) || n.content.toLowerCase().includes(q);
+      });
+    }
+    if (filterMode === 'recent') {
+      const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+      base = base.filter((n) => n.updatedAt >= cutoff);
+    } else if (filterMode === 'favorites') {
+      base = base.filter((n) => starred.has(n.id));
+    }
+    if (filterMode === 'recent' || filterMode === 'lastModified') {
+      base = [...base].sort((a, b) => b.updatedAt - a.updatedAt);
+    }
+    return base;
+  }, [state.notes, searchQuery, searchScope, filterMode, starred]);
+
+  const highlightMatch = useCallback((text: string) => {
+    const q = searchQuery.trim();
+    if (!q) return text;
+    const lower = text.toLowerCase();
+    const idx = lower.indexOf(q.toLowerCase());
+    if (idx === -1) return text;
+    return (
+      <>
+        {text.slice(0, idx)}
+        <mark className="bg-amber-300/40 text-[var(--theme-text)] rounded-sm px-0.5">{text.slice(idx, idx + q.length)}</mark>
+        {text.slice(idx + q.length)}
+      </>
     );
-  }, [state.notes, searchQuery]);
+  }, [searchQuery]);
 
   const stats = useMemo(
     () => computeTextStats(activeNote?.content || ''),
@@ -291,7 +367,7 @@ export const NotebookTextTool: React.FC<NotebookTextToolProps> = ({
     setState(nextState);
     setSavedSnapshots((prev) => ({ ...prev, [id]: '' }));
     saveNotebookStorage(nextState);
-    setShowMobileDrawer(false);
+    setSidebarOpen(false);
     setCursorPos({ line: 1, col: 1 });
   }, [state]);
 
@@ -517,12 +593,6 @@ export const NotebookTextTool: React.FC<NotebookTextToolProps> = ({
   const fontSizeClass =
     state.fontSize === 'sm' ? 'text-xs' : state.fontSize === 'lg' ? 'text-base' : 'text-sm';
 
-  const lineNumberList = useMemo(() => {
-    const count = stats.lines;
-    const arr: number[] = [];
-    for (let i = 1; i <= count; i++) arr.push(i);
-    return arr;
-  }, [stats.lines]);
 
   return (
     <div
@@ -545,21 +615,22 @@ export const NotebookTextTool: React.FC<NotebookTextToolProps> = ({
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => setShowMobileDrawer((prev) => !prev)}
+            onClick={() => setSidebarOpen((prev) => !prev)}
             className="sm:hidden p-1.5 rounded-lg bg-[var(--theme-card-secondary)] border border-[var(--theme-border)] text-sky-500 flex items-center gap-1 cursor-pointer min-h-[34px]"
             title="Toggle .txt Notes List"
           >
             <FolderOpen className="w-4 h-4" />
-            <span className="text-[11px] font-mono font-bold">{state.notes.length}</span>
           </button>
 
           <div className="w-7 h-7 rounded-lg bg-sky-500/15 border border-sky-500/40 text-sky-500 flex items-center justify-center shrink-0">
             <FileText className="w-4 h-4" />
           </div>
           <div className="min-w-0 flex items-center gap-2">
-            <span className="text-xs font-extrabold font-mono text-[var(--theme-text)]">
-              Notebook.text
-            </span>
+            {isFloatingWindow && (
+              <span className="text-xs font-extrabold font-mono text-[var(--theme-text)]">
+                Notebook.text
+              </span>
+            )}
             {activeNote && (
               <span className="text-[10px] font-mono text-sky-500 truncate max-w-[120px] sm:max-w-[180px]">
                 /{activeNote.filename}
@@ -660,25 +731,6 @@ export const NotebookTextTool: React.FC<NotebookTextToolProps> = ({
           >
             <Search className="w-3.5 h-3.5" />
             <span className="hidden lg:inline">Find</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              setState((prev) => {
-                const next = { ...prev, showLineNumbers: !(prev.showLineNumbers ?? true) };
-                saveNotebookStorage(next);
-                return next;
-              })
-            }
-            className={`p-1.5 rounded-lg border cursor-pointer min-h-[34px] ${
-              state.showLineNumbers ?? true
-                ? 'bg-sky-500/15 border-sky-500/40 text-sky-500'
-                : 'bg-[var(--theme-card-secondary)] border-[var(--theme-border)] text-[var(--theme-text-secondary)]'
-            }`}
-            title="Toggle Line Numbers"
-          >
-            <ListOrdered className="w-3.5 h-3.5" />
           </button>
 
           <button
@@ -891,15 +943,130 @@ export const NotebookTextTool: React.FC<NotebookTextToolProps> = ({
 
       {/* Main Split: Sidebar Notes List + Editor */}
       <div className="flex-1 min-h-0 flex relative overflow-hidden">
-        {/* Sidebar: Desktop/Tablet persistent, Mobile toggleable drawer */}
+        {/* Hover trigger strip (desktop) */}
+        {!sidebarOpen && !sidebarPinned && (
+          <div
+            className="hidden sm:block absolute left-0 top-0 bottom-0 w-3 z-20"
+            onMouseEnter={() => {
+              clearSidebarTimer();
+              setSidebarOpen(true);
+            }}
+            aria-hidden="true"
+          />
+        )}
+        {/* Search icon (desktop, when closed) */}
+        {!sidebarOpen && !sidebarPinned && (
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            className="hidden sm:flex absolute left-1 top-2 z-20 w-7 h-7 items-center justify-center rounded-r-lg bg-[var(--theme-card)] border border-l-0 border-[var(--theme-border)] text-[var(--theme-text-secondary)] hover:text-sky-500 shadow-sm cursor-pointer"
+            title="Open search & navigation"
+            aria-label="Open search and navigation"
+          >
+            <Search className="w-3.5 h-3.5" />
+          </button>
+        )}
+        {/* Mobile backdrop */}
+        {sidebarOpen && (
+          <div
+            className="sm:hidden fixed inset-0 z-20 bg-black/30"
+            onClick={() => setSidebarOpen(false)}
+            aria-hidden="true"
+          />
+        )}
+        {/* Sidebar panel */}
         <aside
+          ref={sidebarRef}
+          onMouseEnter={() => {
+            clearSidebarTimer();
+          }}
+          onMouseLeave={() => {
+            scheduleSidebarCollapse();
+          }}
+          onFocus={() => {
+            clearSidebarTimer();
+          }}
+          onBlur={() => {
+            scheduleSidebarCollapse();
+          }}
           className={`${
-            showMobileDrawer
-              ? 'flex absolute inset-y-0 left-0 z-30 w-64 shadow-2xl'
-              : 'hidden sm:flex sm:w-56'
-          } flex-col bg-[var(--theme-card)] border-r border-[var(--theme-border)] shrink-0`}
+            sidebarOpen || sidebarPinned
+              ? 'flex absolute inset-y-0 left-0 z-30 w-64 shadow-2xl sm:relative sm:z-auto sm:shadow-none sm:w-60'
+              : 'hidden sm:flex sm:w-0 sm:overflow-hidden sm:border-r-0'
+          } flex-col bg-[var(--theme-card)] border-r border-[var(--theme-border)] shrink-0 transition-all duration-200 ease-out`}
         >
-          <div className="p-2 border-b border-[var(--theme-border)] space-y-2">
+          {/* Panel header */}
+          <div className="p-2 border-b border-[var(--theme-border)] flex items-center justify-between gap-1.5 shrink-0">
+            <span className="text-xs font-bold font-mono text-[var(--theme-text)]">Notebook</span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setSidebarPinned((p) => !p)}
+                className={`p-1 rounded cursor-pointer ${
+                  sidebarPinned
+                    ? 'text-sky-500 bg-sky-500/15'
+                    : 'text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)]'
+                }`}
+                title={sidebarPinned ? 'Unpin panel' : 'Pin panel open'}
+                aria-label={sidebarPinned ? 'Unpin panel' : 'Pin panel open'}
+                aria-pressed={sidebarPinned}
+              >
+                <Pin className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(false)}
+                className="sm:hidden p-1 rounded text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] cursor-pointer"
+                title="Close"
+                aria-label="Close panel"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Search section */}
+          <div className="p-2 border-b border-[var(--theme-border)] space-y-2 shrink-0">
+            <div className="text-[10px] font-bold uppercase tracking-wide text-[var(--theme-text-secondary)]">Search</div>
+            <div className="relative flex items-center">
+              <Search className="w-3.5 h-3.5 text-[var(--theme-text-secondary)] absolute left-2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search all pages..."
+                className="w-full pl-7 pr-2 py-1 rounded-lg bg-[var(--theme-input)] border border-[var(--theme-border)] text-[11px] font-mono text-[var(--theme-text)] focus:outline-none focus:border-sky-500"
+              />
+            </div>
+            <div className="flex items-center gap-1">
+              {([
+                { key: 'all', label: 'All' },
+                { key: 'title', label: 'Titles' },
+                { key: 'content', label: 'Content' },
+              ] as const).map((s) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  onClick={() => setSearchScope(s.key)}
+                  className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold cursor-pointer ${
+                    searchScope === s.key
+                      ? 'bg-sky-500/15 border border-sky-500/40 text-sky-500'
+                      : 'bg-[var(--theme-card-secondary)] border border-[var(--theme-border)] text-[var(--theme-text-secondary)]'
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            {searchQuery.trim() && (
+              <div className="text-[10px] font-mono text-[var(--theme-text-secondary)]">
+                {searchedNotes.length} match{searchedNotes.length === 1 ? '' : 'es'}
+              </div>
+            )}
+          </div>
+
+          {/* New note + filter toggles */}
+          <div className="p-2 border-b border-[var(--theme-border)] space-y-2 shrink-0">
             <div className="flex items-center justify-between gap-1.5">
               <button
                 type="button"
@@ -909,30 +1076,39 @@ export const NotebookTextTool: React.FC<NotebookTextToolProps> = ({
                 <Plus className="w-3.5 h-3.5" />
                 <span>New .txt Note</span>
               </button>
-              {showMobileDrawer && (
-                <button
-                  type="button"
-                  onClick={() => setShowMobileDrawer(false)}
-                  className="sm:hidden p-1.5 rounded-lg bg-[var(--theme-card-secondary)] text-[var(--theme-text-secondary)] cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-            <div className="relative flex items-center">
-              <Search className="w-3.5 h-3.5 text-[var(--theme-text-secondary)] absolute left-2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filter notes..."
-                className="w-full pl-7 pr-2 py-1 rounded-lg bg-[var(--theme-input)] border border-[var(--theme-border)] text-[11px] font-mono text-[var(--theme-text)] focus:outline-none focus:border-sky-500"
-              />
             </div>
           </div>
 
+          {/* Filters section */}
+          <div className="p-2 border-b border-[var(--theme-border)] space-y-1.5 shrink-0">
+            <div className="text-[10px] font-bold uppercase tracking-wide text-[var(--theme-text-secondary)]">Filters</div>
+            <div className="flex flex-wrap gap-1">
+              {([
+                { key: 'all', label: 'All Pages' },
+                { key: 'recent', label: 'Recent' },
+                { key: 'favorites', label: 'Favorites' },
+                { key: 'categories', label: 'Categories' },
+                { key: 'lastModified', label: 'Last Modified' },
+              ] as const).map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => setFilterMode(f.key)}
+                  className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold cursor-pointer ${
+                    filterMode === f.key
+                      ? 'bg-sky-500/15 border border-sky-500/40 text-sky-500'
+                      : 'bg-[var(--theme-card-secondary)] border border-[var(--theme-border)] text-[var(--theme-text-secondary)]'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Notes list */}
           <div className="flex-1 overflow-y-auto p-1.5 space-y-1 scrollbar-thin">
-            {filteredNotes.map((note) => {
+            {searchedNotes.map((note) => {
               const isActive = note.id === activeNote?.id;
               const noteDirty = isNoteDirty(note);
               return (
@@ -960,23 +1136,42 @@ export const NotebookTextTool: React.FC<NotebookTextToolProps> = ({
                         className="flex-1 min-w-0 px-1.5 py-0.5 rounded bg-[var(--theme-input)] border border-sky-500 text-xs font-mono text-[var(--theme-text)] focus:outline-none"
                       />
                     ) : (
+                      <>
                       <button
                         type="button"
                         onClick={() => {
                           setState((prev) => ({ ...prev, activeNoteId: note.id }));
-                          setShowMobileDrawer(false);
+                          if (!sidebarPinned) setSidebarOpen(false);
                           setCursorPos({ line: 1, col: 1 });
                         }}
                         className="flex-1 min-w-0 text-left flex items-center gap-1.5 cursor-pointer"
                       >
                         <FileText className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-sky-500' : ''}`} />
                         <span className={`text-xs font-mono truncate ${isActive ? 'font-bold text-[var(--theme-text)]' : ''}`}>
-                          {note.filename}
+                          {highlightMatch(note.filename)}
                         </span>
                         {noteDirty && (
                           <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" title="Unsaved changes" />
                         )}
                       </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setStarred((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(note.id)) next.delete(note.id);
+                            else next.add(note.id);
+                            return next;
+                          });
+                        }}
+                        className={`p-1 rounded cursor-pointer ${starred.has(note.id) ? 'text-amber-500' : 'text-[var(--theme-text-secondary)] hover:text-amber-500'}`}
+                        title={starred.has(note.id) ? 'Unstar' : 'Star'}
+                        aria-label={starred.has(note.id) ? 'Unstar note' : 'Star note'}
+                      >
+                        <Pin className="w-3 h-3" />
+                      </button>
+                      </>
                     )}
 
                     <div className="flex items-center gap-0.5 shrink-0">
@@ -1002,7 +1197,7 @@ export const NotebookTextTool: React.FC<NotebookTextToolProps> = ({
                     </div>
                   </div>
                   <div className="text-[10px] font-mono text-[var(--theme-text-secondary)] truncate pl-5">
-                    {note.content.trim().split(/\r?\n/)[0] || 'Empty note'}
+                    {highlightMatch(note.content.trim().split(/\r?\n/)[0] || 'Empty note')}
                   </div>
                 </div>
               );
@@ -1038,31 +1233,12 @@ export const NotebookTextTool: React.FC<NotebookTextToolProps> = ({
             </div>
           ) : (
             <div className="flex-1 min-h-0 flex overflow-hidden">
-              {(state.showLineNumbers ?? true) && (
-                <div
-                  ref={gutterRef}
-                  aria-hidden="true"
-                  className={`w-11 py-3 sm:py-4 pr-2 pl-1 bg-[var(--theme-card)] border-r border-[var(--theme-border)] text-right select-none overflow-hidden font-mono text-[var(--theme-text-secondary)] opacity-75 leading-relaxed shrink-0 ${fontSizeClass}`}
-                >
-                  {lineNumberList.map((ln) => (
-                    <div key={ln} className="tabular-nums">
-                      {ln}
-                    </div>
-                  ))}
-                </div>
-              )}
-
               <textarea
                 ref={textareaRef}
                 value={activeNote.content}
                 onChange={(e) => {
                   applyContentEdit(e.target.value, true);
                   setCursorPos(computeCursorLineCol(e.target.value, e.target.selectionStart || 0));
-                }}
-                onScroll={(e) => {
-                  if (gutterRef.current) {
-                    gutterRef.current.scrollTop = e.currentTarget.scrollTop;
-                  }
                 }}
                 onClick={syncCursorFromTextarea}
                 onKeyUp={syncCursorFromTextarea}

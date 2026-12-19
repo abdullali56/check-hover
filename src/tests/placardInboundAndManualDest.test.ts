@@ -74,18 +74,64 @@ export function runPlacardInboundAndManualDestTests() {
   const infoPrefixed = resolvePlacardInboundHeaderInfo('i/b ek582', [arrivalB25]);
   assert(infoPrefixed.line1 === 'I/B EK582/DAC', `Leading I/B prefix normalized cleanly (got: "${infoPrefixed.line1}")`);
 
-  // 4. Stand-only (missing gateNumber) NEVER uses aircraftParkingPosition as arrival gate
+  // 4. Missing gateNumber resolves gate through the approved Arrivals stand map; unmapped stand stays TBA
   const arrivalStandOnly = makeFlight({
     flightNumber: 'EK 582',
     origin_iata: 'DAC',
     gateNumber: '',
-    aircraftParkingPosition: 'F17',
+    aircraftParkingPosition: 'B23',
   });
   const infoStandOnly = resolvePlacardInboundHeaderInfo('EK582', [arrivalStandOnly]);
   assert(infoStandOnly.line1 === 'I/B EK582/DAC', 'Stand-only arrival still resolves origin DAC');
   assert(
-    infoStandOnly.line2 === 'ARR TBA',
-    `Stand F17 never leaks into arrival gate -> renders ARR TBA (got: "${infoStandOnly.line2}")`
+    /^ARR [A-Z]\d+[A-Z]?$/.test(infoStandOnly.line2),
+    `Approved stand map resolves arrival gate for missing gateNumber (got: "${infoStandOnly.line2}")`
+  );
+
+  const arrivalUnmapped = makeFlight({
+    flightNumber: 'EK 582',
+    origin_iata: 'DAC',
+    gateNumber: '',
+    aircraftParkingPosition: 'ZZ99',
+  });
+  const infoUnmapped = resolvePlacardInboundHeaderInfo('EK582', [arrivalUnmapped]);
+  assert(
+    infoUnmapped.line2 === 'ARR REMOVED',
+    `Unmapped stand with removed/missing gate renders ARR REMOVED (got: "${infoUnmapped.line2}")`
+  );
+
+  // 4b. Remote arrival (remote stand mapping) shows REMOTE when no real gate
+  const remoteArrival = makeFlight({
+    flightNumber: 'EK 582',
+    origin_iata: 'DAC',
+    gateNumber: '',
+    aircraftParkingPosition: 'G01',
+  });
+  const infoRemote = resolvePlacardInboundHeaderInfo('EK582', [remoteArrival]);
+  assert(
+    infoRemote.line2 === 'ARR REMOTE',
+    `Remote arrival stand without gate renders ARR REMOTE (got: "${infoRemote.line2}")`
+  );
+
+  // 4b2. Matched arrival with no stand yet and no gate renders TBA (no gate yet)
+  const noStandYet = makeFlight({
+    flightNumber: 'EK 582',
+    origin_iata: 'DAC',
+    gateNumber: '',
+    aircraftParkingPosition: '',
+  });
+  const infoNoStandYet = resolvePlacardInboundHeaderInfo('EK582', [noStandYet]);
+  assert(
+    infoNoStandYet.line2 === 'ARR TBA',
+    `Matched arrival with no stand/gate yet renders ARR TBA (got: "${infoNoStandYet.line2}")`
+  );
+
+  // 4c. Explicit REMOVED gate value renders REMOVED
+  const explicitRemoved = makeFlight({ ...arrivalB25, gateNumber: 'REMOVED' });
+  const infoExplicitRemoved = resolvePlacardInboundHeaderInfo('EK582', [explicitRemoved]);
+  assert(
+    infoExplicitRemoved.line2 === 'ARR REMOVED',
+    `Explicit REMOVED gate renders ARR REMOVED (got: "${infoExplicitRemoved.line2}")`
   );
 
   // 5. Departure flight must NEVER be matched as inbound or leak outbound origin/gate
@@ -213,8 +259,8 @@ export function runPlacardInboundAndManualDestTests() {
     })
   );
   assert(
-    htmlGateRemoved.includes('I/B EK582/DAC') && htmlGateRemoved.includes('ARR TBA'),
-    'Removed arrival gate falls back cleanly to ARR TBA'
+    htmlGateRemoved.includes('I/B EK582/DAC') && htmlGateRemoved.includes('ARR REMOVED'),
+    'Removed arrival gate renders ARR REMOVED'
   );
 
   // =========================================================================

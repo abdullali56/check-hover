@@ -11,6 +11,7 @@ import {
   parseCanonicalFlightQuery,
   parseDxbFlightDateTime,
 } from './flightUtils';
+import { resolveArrivalMapping } from './standGateMapping';
 
 export interface PlacardInboundHeaderInfo {
   displayInbound: string;
@@ -22,7 +23,7 @@ export interface PlacardInboundHeaderInfo {
 }
 
 const INVALID_ORIGIN_VALUES = new Set(['', '—', '-', 'DXB', 'DWC', 'N/A', 'NA', 'TBA', 'UNASSIGNED']);
-const INVALID_GATE_VALUES = new Set(['', '—', '-', 'N/A', 'NA', 'NONE', 'TBA', 'UNASSIGNED', 'REMOTE', 'BUS']);
+const INVALID_GATE_VALUES = new Set(['', '—', '-', 'N/A', 'NA', 'NONE', 'TBA', 'UNASSIGNED', 'REMOTE', 'BUS', 'REMOVED', 'REMOVE']);
 
 function getArrivalOperationalIso(flight: DxbRawFlight): string | undefined {
   return (
@@ -115,13 +116,53 @@ export function resolvePlacardInboundHeaderInfo(
 
   const cleanedGate = cleanGateOrStand(matchedFlight?.gateNumber).toUpperCase().replace(/\s+/g, '');
   const isStandLabel = cleanedGate.startsWith('STAND') || cleanedGate.startsWith('REMOTE');
-  const arrivalGate =
+  const explicitRemovedGate = ['REMOVED', 'REMOVE', 'UNASSIGNED'].includes(cleanedGate);
+  const directGate =
     cleanedGate && !INVALID_GATE_VALUES.has(cleanedGate) && !isStandLabel
       ? cleanedGate
       : '';
 
+  const standUpper = cleanGateOrStand(matchedFlight?.aircraftParkingPosition).toUpperCase().replace(/\s+/g, '');
+  const arrivalMapping = matchedFlight
+    ? resolveArrivalMapping(
+        matchedFlight.aircraftParkingPosition,
+        matchedFlight.gateNumber,
+        matchedFlight.aircraftTerminal
+      )
+    : null;
+  const isRemoteArrival =
+    Boolean(arrivalMapping?.isRemote) ||
+    standUpper === 'REMOTE' ||
+    cleanedGate === 'REMOTE' ||
+    cleanedGate.startsWith('REMOTE');
+
+  // Approved Arrivals stand-to-gate mapping is the authoritative source when the feed omits gateNumber.
+  const mappedGateRaw = cleanGateOrStand(arrivalMapping?.mappedGate || arrivalMapping?.gate)
+    .toUpperCase()
+    .replace(/\s+/g, '');
+  const mappedGate =
+    mappedGateRaw &&
+    !INVALID_GATE_VALUES.has(mappedGateRaw) &&
+    !mappedGateRaw.startsWith('STAND') &&
+    !mappedGateRaw.startsWith('REMOTE')
+      ? mappedGateRaw
+      : '';
+
+  const arrivalGate = isRemoteArrival || explicitRemovedGate ? '' : (directGate || mappedGate);
+
+  const hasStandAssigned = Boolean(standUpper) && standUpper !== '—' && standUpper !== '-';
+  let line2Gate = 'TBA';
+  if (isRemoteArrival) {
+    line2Gate = 'REMOTE';
+  } else if (arrivalGate) {
+    line2Gate = arrivalGate;
+  } else if (matchedFlight && (explicitRemovedGate || hasStandAssigned)) {
+    // A matched arrival with a stand but no usable gate means the gate was removed/unmapped.
+    line2Gate = 'REMOVED';
+  }
+
   const line1 = originIata ? `I/B ${displayInbound}/${originIata}` : `I/B ${displayInbound}`;
-  const line2 = `ARR ${arrivalGate || 'TBA'}`;
+  const line2 = `ARR ${line2Gate}`;
 
   return {
     displayInbound,

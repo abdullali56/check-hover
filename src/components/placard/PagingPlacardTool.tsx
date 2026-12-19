@@ -27,6 +27,7 @@ import { PassengerNamePlacardForm } from './forms/PassengerNamePlacardForm';
 import { PlacardGridTableForm } from './forms/PlacardGridTableForm';
 import { PlacardPrintService } from '../../services/PlacardPrintService';
 import { DestinationLookupService } from '../../services/DestinationLookupService';
+import { GateSynchronizationService } from '../../services/GateSynchronizationService';
 import { FlightNormalizationLookupService } from '../../services/FlightNormalizationLookupService';
 import { FlightRoutingService } from '../../services/FlightRoutingService';
 import { WorkspaceSettingsService } from '../../services/WorkspaceSettingsService';
@@ -292,6 +293,9 @@ export const PagingPlacardTool: React.FC<PagingPlacardToolProps> = ({
         destinationCode: dest,
         fullDestination: fullDest,
         gate: isMisconnect ? '' : DestinationLookupService.normalizeGate(gate),
+        isManualGateOverride: false,
+        liveGateConflict: undefined,
+        recordId: (prefillFlight as any).aodbUniqueField || undefined,
         passengerInfo: '',
       };
 
@@ -356,6 +360,15 @@ export const PagingPlacardTool: React.FC<PagingPlacardToolProps> = ({
     syncOpenPlacardRoutings();
     return FlightRoutingService.subscribe(syncOpenPlacardRoutings);
   }, [setSharedGridState]);
+
+  // Authoritative gate synchronization: automatic rows follow the Departures Live Feed;
+  // deliberate manual gate overrides are preserved and flagged with a live conflict warning.
+  useEffect(() => {
+    GateSynchronizationService.synchronizeAllPlacardGates();
+    return GateSynchronizationService.subscribe(() => {
+      GateSynchronizationService.synchronizeAllPlacardGates();
+    });
+  }, []);
 
   const [prefillArrangement, setPrefillArrangement] = usePlacardPrefillArrangement();
 

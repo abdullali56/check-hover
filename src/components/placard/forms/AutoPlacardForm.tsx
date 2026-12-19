@@ -270,6 +270,9 @@ export const AutoPlacardForm: React.FC<AutoPlacardFormProps> = ({
         fullDestination: resolvedDest,
         isManualDestinationOverride: false,
         gate: isMisconnect ? (currentEntry?.gate || '') : gate,
+        isManualGateOverride: false,
+        liveGateConflict: undefined,
+        recordId: flight.aodbUniqueField || undefined,
         passengerInfo: currentEntry?.passengerInfo || '',
       };
     }

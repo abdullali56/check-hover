@@ -67,6 +67,14 @@ export function getGlobalLiveFlights(): DxbRawFlight[] {
   return globalFlights;
 }
 
+/** Subscribe to authoritative live-flight updates (reuses the single existing store). */
+export function subscribeGlobalLiveFlights(listener: (flights: DxbRawFlight[]) => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
 export function updateGlobalFlightStandGate(
   flightNumber: string,
   stand?: string,
@@ -133,7 +141,7 @@ export function triggerAutoRecovery(freshFlights: DxbRawFlight[]): {
     return { refreshedArrivals: 0, refreshedDepartures: 0, updatedPlacardRows: 0 };
   }
 
-  // Force update global live flights (Auto Gate Sync is disabled: placard rows remain frozen after load)
+  // Force update global live flights; subscribed automatic consumers reconcile with this snapshot.
   setGlobalLiveFlights(freshFlights);
 
   const arrivals = freshFlights.filter((f) => f.arrivalDepartureFlag === 'A');
@@ -153,6 +161,10 @@ export function useGlobalLiveFlights(): DxbRawFlight[] {
 
   useEffect(() => {
     listeners.add(setFlights);
+    // Catch up if the authoritative snapshot changed before this listener attached.
+    if (globalFlights !== flights) {
+      setFlights(globalFlights);
+    }
     return () => {
       listeners.delete(setFlights);
     };
