@@ -2378,6 +2378,12 @@ export class DestinationLookupService {
     const targetFullNum = validation.canonicalFlightKey;
     const displayedDepartures = getDisplayedDepartureFlights();
 
+    // An explicitly empty live feed means no authoritative source is available;
+    // do not fall back to fabricated/static schedules.
+    if (Array.isArray(liveFlights) && liveFlights.length === 0) {
+      return null;
+    }
+
     // --------------------------------------------------------------------------
     // PRIORITY 1: PASSED LIVE FLIGHTS (Synced with Displayed Departures Live Feed)
     // --------------------------------------------------------------------------

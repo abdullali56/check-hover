@@ -30,6 +30,7 @@ import {
   ITT_BUS_TOOL_ID,
 } from './components/floating/ToolRegistry';
 import { FloatingToolsDock } from './components/floating/FloatingToolsMenu';
+import { GateChangeMonitor } from './components/GateChangeMonitor';
 import { setGlobalLiveFlights, getGlobalLiveFlights, useGlobalLiveFlights, setPlacardPrefillFlight, setConnectionStatus, triggerAutoRecovery, setDisplayedDepartureFlights } from './utils/liveFlightsStore';
 import { flightFeedCache } from './utils/flightFeedCache';
 import { GlobalPrintPortal } from './components/placard/GlobalPrintPortal';
@@ -1033,6 +1034,9 @@ function AppWorkspaceContent() {
         </div>
       )}
 
+      {/* Gate Change Monitor alerts */}
+      <div id="gate-monitor-alert-slot" className="fixed top-4 right-4 z-[90] w-[420px] max-w-[90vw]" />
+
       {/* Floating Tools Action Dock -> DXB OPS Workspace Hub */}
       <FloatingToolsDock
         onOpenQuickMap={() => setQuickMapModal({ isOpen: true })}
@@ -1046,6 +1050,13 @@ function AppWorkspaceContent() {
             chat.clearUnread();
           }
         }}
+      />
+
+      <GateChangeMonitor
+        currentUser={chat.currentUser}
+        airlineFilter={airlineFilter}
+        terminalFilter={terminalFilter}
+        shiftFilter={shiftFilter}
       />
     </div>
   );

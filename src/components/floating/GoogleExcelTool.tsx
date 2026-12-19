@@ -2189,7 +2189,7 @@ export const GoogleExcelTool: React.FC<GoogleExcelToolProps> = ({
                 <button
                   type="button"
                   onClick={handleSyncLiveFlightsSnapshot}
-                  className="w-full px-2 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold cursor-pointer"
+                  className="w-full px-2 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-[var(--theme-on-accent)] font-bold cursor-pointer"
                 >
                   Sync Now
                 </button>
