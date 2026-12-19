@@ -327,7 +327,9 @@ export const parseExcelFlightData = (
           fullDest = lookup.fullDestination;
         }
       } else if (!destCode && !fullDest) {
-        fullDest = 'Flight Not Found';
+        fullDest = (!Array.isArray(liveFlights) || liveFlights.length === 0)
+          ? 'LIVE FLIGHT DATA UNAVAILABLE'
+          : 'Flight Not Found';
       }
     } else if (isInvalidFlight && !destCode) {
       fullDest = 'Flight Not Found';
@@ -1169,10 +1171,12 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
             arrivalDepartureFlag: lookupResult.arrivalDepartureFlag,
           });
         } else {
+          const noLiveFeed = !Array.isArray(flightsToScan) || flightsToScan.length === 0;
+          const unavailableMsg = noLiveFeed ? 'LIVE FLIGHT DATA UNAVAILABLE' : 'Flight Not Found';
           currentFlight.destinationCode = '';
-          currentFlight.fullDestination = 'Flight Not Found';
-          setRowFlightErrors((prev) => ({ ...prev, [index]: 'Flight Not Found' }));
-          setSaveToast('Flight Not Found');
+          currentFlight.fullDestination = unavailableMsg;
+          setRowFlightErrors((prev) => ({ ...prev, [index]: unavailableMsg }));
+          setSaveToast(unavailableMsg);
           setTimeout(() => setSaveToast(null), 3000);
         }
       }
@@ -1262,10 +1266,12 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
               arrivalDepartureFlag: lookupResult.arrivalDepartureFlag,
             });
           } else {
+            const noLiveFeed = !Array.isArray(flightsToScan) || flightsToScan.length === 0;
+            const unavailableMsg = noLiveFeed ? 'LIVE FLIGHT DATA UNAVAILABLE' : 'Flight Not Found';
             currentFlight.destinationCode = '';
-            currentFlight.fullDestination = 'Flight Not Found';
-            setRowFlightErrors((prev) => ({ ...prev, [index]: 'Flight Not Found' }));
-            setSaveToast('Flight Not Found');
+            currentFlight.fullDestination = unavailableMsg;
+            setRowFlightErrors((prev) => ({ ...prev, [index]: unavailableMsg }));
+            setSaveToast(unavailableMsg);
             setTimeout(() => setSaveToast(null), 3000);
           }
         } else if (validation.status === 'invalid') {
@@ -1543,6 +1549,11 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
 
   // Single flight reload handler (Explicit user reload action)
   const handleRefreshSingleFlight = (idx: number) => {
+    if (!Array.isArray(flightsToScan) || flightsToScan.length === 0) {
+      setSaveToast('LIVE FLIGHT DATA UNAVAILABLE');
+      setTimeout(() => setSaveToast(null), 3000);
+      return;
+    }
     const targetFlight = state.flights[idx];
     if (!targetFlight || !targetFlight.flightNumber) return;
 
@@ -1628,6 +1639,11 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
 
   // Reload all active flights from live feed
   const handleRefreshAllFlights = () => {
+    if (!Array.isArray(flightsToScan) || flightsToScan.length === 0) {
+      setSaveToast('LIVE FLIGHT DATA UNAVAILABLE');
+      setTimeout(() => setSaveToast(null), 3000);
+      return;
+    }
     let refreshedCount = 0;
     const updatedFlights = state.flights.map((target) => {
       if (!target.flightNumber) return target;
@@ -1690,6 +1706,11 @@ export const PlacardGridTableForm: React.FC<PlacardGridTableFormProps> = ({
 
   // Load 1, 2, 3, or 4 flights directly from Active Departures Feed (Master Operational Records)
   const handleLoadFlightPreset = (count: 1 | 2 | 3 | 4) => {
+    if (!Array.isArray(flightsToScan) || flightsToScan.length === 0) {
+      setSaveToast('LIVE FLIGHT DATA UNAVAILABLE');
+      setTimeout(() => setSaveToast(null), 3000);
+      return;
+    }
     const departures = flightsToScan && flightsToScan.length > 0 ? flightsToScan : [];
     const targetDepartures = departures.slice(0, count);
 

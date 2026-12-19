@@ -108,7 +108,7 @@ const BLUEPRINTS: FlightBlueprint[] = [
   { flightNumber: 'EK 538', airlineCode_iata: 'EK', airlineName: 'Emirates', arrivalDepartureFlag: 'D', aircraftTerminal: '3', destination_iata: 'AMD', destinationName: 'Ahmedabad', hourOffset: 13, minuteOffset: 50, stand: 'B20', gate: 'B20' },
   { flightNumber: 'EK 717', airlineCode_iata: 'EK', airlineName: 'Emirates', arrivalDepartureFlag: 'D', aircraftTerminal: '3', destination_iata: 'NBO', destinationName: 'Nairobi', hourOffset: 14, minuteOffset: 20, stand: 'C20', gate: 'C20' },
   { flightNumber: 'EK 504', airlineCode_iata: 'EK', airlineName: 'Emirates', arrivalDepartureFlag: 'D', aircraftTerminal: '3', destination_iata: 'BOM', destinationName: 'Mumbai', hourOffset: 16, minuteOffset: 10, stand: 'F02', gate: 'C01' },
-  { flightNumber: 'EK 624', airlineCode_iata: 'EK', airlineName: 'Emirates', arrivalDepartureFlag: 'D', aircraftTerminal: '3', destination_iata: 'LHE', destinationName: 'Lahore', hourOffset: 17, minuteOffset: 45, stand: 'C12', gate: 'C12' },
+  { flightNumber: 'EK 624', airlineCode_iata: 'EK', airlineName: 'Emirates', arrivalDepartureFlag: 'D', aircraftTerminal: '3', destination_iata: 'LHE', destinationName: 'Lahore', hourOffset: 7, minuteOffset: 5, stand: 'A09', gate: 'A21' },
   { flightNumber: 'EK 903', airlineCode_iata: 'EK', airlineName: 'Emirates', arrivalDepartureFlag: 'D', aircraftTerminal: '3', destination_iata: 'AMM', destinationName: 'Amman', hourOffset: 8, minuteOffset: 40, stand: 'C16', gate: 'C16' },
   { flightNumber: 'EK 072', airlineCode_iata: 'EK', airlineName: 'Emirates', arrivalDepartureFlag: 'D', aircraftTerminal: '3', destination_iata: 'CDG', destinationName: 'Paris Charles de Gaulle', hourOffset: 11, minuteOffset: 20, stand: 'A11', gate: 'A11' },
 

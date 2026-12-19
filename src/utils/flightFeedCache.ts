@@ -107,11 +107,11 @@ class FlightFeedCacheManager {
       // ignore
     }
 
-    const fallback = generateOperationalDxbFlights(new Date());
-    this.memorySnapshot = fallback;
-    this.currentHash = this.computeHash(fallback);
-    this.lastSyncTimestamp = Date.now();
-    return fallback;
+    // No fabricated fallback: when no cached snapshot exists, return an empty feed so the UI shows "LIVE FLIGHT DATA UNAVAILABLE".
+    this.memorySnapshot = [];
+    this.currentHash = this.computeHash([]);
+    this.lastSyncTimestamp = 0;
+    return [];
   }
 
   /**

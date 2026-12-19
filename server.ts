@@ -94,7 +94,7 @@ interface FlightCache {
   data: any;
   timestamp: number;
 }
-const startupFlights = generateOperationalDxbFlights(new Date());
+const startupFlights: any[] = [];
 let cache: FlightCache | null = {
   data: { Flights: startupFlights },
   timestamp: Date.now(),
@@ -1740,8 +1740,8 @@ async function refreshAodbFlights(): Promise<any[]> {
     return applyManualFlightAssignments(cache.data.Flights);
   }
 
-  // If cache is stale or missing, generate dynamic authentic DXB operational AODB schedule anchored to current time (new Date())
-  const operationalFlights = applyManualFlightAssignments(generateOperationalDxbFlights(new Date()));
+  // No fabricated fallback: if upstream is unavailable, surface an empty feed so the UI shows "LIVE FLIGHT DATA UNAVAILABLE".
+  const operationalFlights: any[] = [];
   cache = {
     data: { Flights: operationalFlights },
     timestamp: now,
