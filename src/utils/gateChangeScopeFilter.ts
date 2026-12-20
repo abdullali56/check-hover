@@ -58,6 +58,27 @@ export function eventMatchesTerminalScope(event: GateMonitorScopedEvent, termina
   return rawTerminal === target;
 }
 
+const TERMINAL_FLIGHT_STATUS_PATTERNS: RegExp[] = [
+  /departed/i,
+  /airborne/i,
+  /en[\s-]?route/i,
+  /in[\s-]?flight/i,
+  /landed/i,
+  /\barrived\b/i,
+  /cancel/i,
+  /divert/i,
+  /on[\s-]?block/i,
+  /gate[\s-]?closed/i,
+  /\b(?:ata|atd)\b/i,
+];
+
+/** True when a flight status means the flight already departed, arrived, or was cancelled/diverted. */
+export function isTerminalFlightStatus(status?: string | null): boolean {
+  const raw = String(status || '').trim();
+  if (!raw) return false;
+  return TERMINAL_FLIGHT_STATUS_PATTERNS.some((pattern) => pattern.test(raw));
+}
+
 export function normalizeShiftFilterValue(shiftFilter: ShiftType | string | string[] | undefined | null): string {
   const raw = Array.isArray(shiftFilter) ? shiftFilter[0] : shiftFilter;
   const value = String(raw || 'CURRENT').trim().toUpperCase();
@@ -89,6 +110,79 @@ export function describeShiftScope(shiftFilter: ShiftType | string | string[] | 
   if (shift === 'ALL') return 'All Shifts';
   const window = getShiftWindow(shift as ShiftType, referenceNowMs);
   return `${window.type === 'MORNING' ? 'Morning Shift' : 'Night Shift'} (${window.label})`;
+}
+
+export interface GateMonitorAlertEvent extends GateMonitorScopedEvent {
+  detectedAt: string;
+  previousGate: string;
+  newGate: string;
+  flightStatus?: string;
+}
+
+/**
+ * Active alert rule: genuine gate change (not stand-only), flight is not terminal,
+ * and the flight is inside the active operational window.
+ */
+export function isActiveGateChangeAlert(event: GateMonitorAlertEvent, nowMs: number = Date.now()): boolean {
+  if ((event.previousGate || '') === (event.newGate || '')) return false;
+  if (isTerminalFlightStatus(event.flightStatus)) return false;
+  const oneHourMs = 60 * 60 * 1000;
+  const fourHoursMs = 4 * 60 * 60 * 1000;
+  const scheduledRaw = String(event.scheduledTime || '').trim();
+  const scheduledMs = scheduledRaw ? Date.parse(scheduledRaw) : NaN;
+  if (Number.isFinite(scheduledMs)) {
+    return scheduledMs >= nowMs - oneHourMs && scheduledMs <= nowMs + fourHoursMs;
+  }
+  const detectedMs = Date.parse(event.detectedAt);
+  return Number.isFinite(detectedMs) && detectedMs >= nowMs - fourHoursMs && detectedMs <= nowMs + fourHoursMs;
+}
+
+export interface GateAlertCandidate extends GateMonitorAlertEvent {
+  eventId: string;
+  identityKey?: string;
+  flightNumber: string;
+  operation: string;
+  operationalDate: string;
+}
+
+export interface ConsolidatedGateAlert<T extends GateAlertCandidate> {
+  key: string;
+  originalGate: string;
+  latestGate: string;
+  changeCount: number;
+  firstDetectedAt: string;
+  lastDetectedAt: string;
+  events: T[];
+  latestEvent: T;
+}
+
+/** Group active gate-change events for the same flight into one notification. */
+export function consolidateActiveGateAlerts<T extends GateAlertCandidate>(events: T[]): ConsolidatedGateAlert<T>[] {
+  const groups = new Map<string, T[]>();
+  for (const event of events) {
+    if (!isActiveGateChangeAlert(event)) continue;
+    const key = event.identityKey || `${event.flightNumber}|${event.operationalDate}|${event.operation}`;
+    const list = groups.get(key);
+    if (list) list.push(event);
+    else groups.set(key, [event]);
+  }
+  const result: ConsolidatedGateAlert<T>[] = [];
+  for (const [key, list] of groups) {
+    list.sort((a, b) => (Date.parse(a.detectedAt) || 0) - (Date.parse(b.detectedAt) || 0));
+    const first = list[0];
+    const last = list[list.length - 1];
+    result.push({
+      key,
+      originalGate: first.previousGate || 'Unassigned',
+      latestGate: last.newGate || 'Unassigned',
+      changeCount: list.length,
+      firstDetectedAt: first.detectedAt,
+      lastDetectedAt: last.detectedAt,
+      events: list,
+      latestEvent: last,
+    });
+  }
+  return result.sort((a, b) => (Date.parse(b.lastDetectedAt) || 0) - (Date.parse(a.lastDetectedAt) || 0));
 }
 
 export function eventMatchesGateMonitorScope(

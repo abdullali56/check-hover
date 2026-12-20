@@ -175,6 +175,7 @@ export interface PlacardStylingSettings {
   autoAdjustProfile?: 'auto' | '1-dest' | '2-dest' | '3-dest' | '4-dest' | '5-dest';
   autoCenterSingleDest: boolean;
   autoScaleFontSize: boolean;
+  fontMaxDefaultsLayout?: number; // Last flight-count layout (1-4) whose FLT/DEST max defaults were applied or manually adjusted
 
   // Duplex Printing & Machine Alignment
   printNotesOnBack?: boolean;
@@ -222,6 +223,71 @@ export const DEFAULT_PLACARD_STYLING: PlacardStylingSettings = {
   rotateFrontPage180: false,
   rotateBackPage180: true,
 };
+
+// Mandatory default maximum font scaling values per flight-count layout.
+// Single source of truth for both the Blueprint designer and Paging Placard.
+export interface PlacardFontMaxDefaults {
+  flightFontScale: number;
+  destFontScale: number;
+}
+
+export const PLACARD_FLIGHT_COUNT_FONT_MAX_DEFAULTS: Record<number, PlacardFontMaxDefaults> = {
+  1: { flightFontScale: 190, destFontScale: 90 },
+  2: { flightFontScale: 190, destFontScale: 105 },
+  3: { flightFontScale: 165, destFontScale: 110 },
+  4: { flightFontScale: 175, destFontScale: 80 },
+};
+
+export function getPlacardFontMaxDefaults(flightCount: number): PlacardFontMaxDefaults | null {
+  const key = Math.trunc(Number(flightCount));
+  if (!Number.isFinite(key) || key < 1 || key > 4) return null;
+  return PLACARD_FLIGHT_COUNT_FONT_MAX_DEFAULTS[key] || null;
+}
+
+export function getPlacardLayoutFlightCount(flights: FlightPlacardEntry[] | undefined): number {
+  const rows = Array.isArray(flights) ? flights : [];
+  const valid = rows.filter((f) =>
+    Boolean(
+      f &&
+        (f.destinationCode?.trim() ||
+          f.flightNumber?.trim() ||
+          f.fullDestination?.trim() ||
+          f.isManualDestinationOverride ||
+          f.gate?.trim() ||
+          f.passengerInfo?.trim())
+    )
+  );
+  return valid.length > 0 ? valid.length : rows.length;
+}
+
+// Applies the flight-count layout's default FLT/DEST maximums when the layout
+// changes. Returns null when the count is unchanged or outside 1-4, so manual
+// adjustments on the same layout are never overwritten.
+export function createDefaultPlacardStylingForFlightCount(
+  flightCount: number,
+  base: PlacardStylingSettings = DEFAULT_PLACARD_STYLING
+): PlacardStylingSettings {
+  const defaults = getPlacardFontMaxDefaults(flightCount);
+  return {
+    ...base,
+    ...(defaults || {}),
+    ...(defaults ? { fontMaxDefaultsLayout: flightCount } : {}),
+  };
+}
+
+export function resolvePlacardLayoutFontMaxUpdate(
+  settings: PlacardStylingSettings,
+  flightCount: number
+): PlacardStylingSettings | null {
+  if (!Number.isFinite(flightCount) || flightCount <= 0) return null;
+  if (settings.fontMaxDefaultsLayout === flightCount) return null;
+  const defaults = getPlacardFontMaxDefaults(flightCount);
+  return {
+    ...settings,
+    ...(defaults || {}),
+    fontMaxDefaultsLayout: flightCount,
+  };
+}
 
 export interface SavedArrangement {
   id: string;

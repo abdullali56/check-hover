@@ -16,6 +16,8 @@ import {
   FloatingWindowState,
   FlightPlacardEntry,
   getEffectivePageAssignment,
+  getPlacardLayoutFlightCount,
+  resolvePlacardLayoutFontMaxUpdate,
 } from '../../types/placard';
 import { PlacardModeSelector } from './PlacardModeSelector';
 import { PlacardPreview } from './PlacardPreview';
@@ -205,6 +207,9 @@ export const PagingPlacardTool: React.FC<PagingPlacardToolProps> = ({
   const [stylingSettings, setStylingSettings] = useState<PlacardStylingSettings>(() =>
     WorkspaceSettingsService.loadPlacardStyling()
   );
+  const stylingSettingsRef = useRef(stylingSettings);
+  stylingSettingsRef.current = stylingSettings;
+  const layoutFlightCountRef = useRef(0);
   const [savedArrangements, setSavedArrangements] = useState<SavedArrangement[]>(() =>
     WorkspaceSettingsService.loadSavedArrangements()
   );
@@ -385,8 +390,14 @@ export const PagingPlacardTool: React.FC<PagingPlacardToolProps> = ({
       };
       setSharedGridState(updatedGrid);
       if (prefillArrangement.stylingSettings) {
-        setStylingSettings(prefillArrangement.stylingSettings);
-        WorkspaceSettingsService.savePlacardStyling(prefillArrangement.stylingSettings);
+        // Preserve saved customization on the loaded arrangement; record its layout so defaults do not overwrite it.
+        const preservedStyling: PlacardStylingSettings = {
+          ...prefillArrangement.stylingSettings,
+          fontMaxDefaultsLayout: getPlacardLayoutFlightCount(prefillArrangement.flights),
+        };
+        stylingSettingsRef.current = preservedStyling;
+        setStylingSettings(preservedStyling);
+        WorkspaceSettingsService.savePlacardStyling(preservedStyling);
       }
       setCurrentMode('GRID_TABLE');
       setPrefillArrangement(null);
@@ -399,7 +410,14 @@ export const PagingPlacardTool: React.FC<PagingPlacardToolProps> = ({
 
   useEffect(() => {
     if (layoutOverride) {
-      setStylingSettings(layoutOverride);
+      const currentLayoutCount = layoutFlightCountRef.current;
+      const nextStyling: PlacardStylingSettings = {
+        ...layoutOverride,
+        ...(currentLayoutCount > 0 ? { fontMaxDefaultsLayout: currentLayoutCount } : {}),
+      };
+      stylingSettingsRef.current = nextStyling;
+      setStylingSettings(nextStyling);
+      WorkspaceSettingsService.savePlacardStyling(nextStyling);
       setLayoutOverride(null);
     }
   }, [layoutOverride, setLayoutOverride]);
@@ -492,11 +510,11 @@ export const PagingPlacardTool: React.FC<PagingPlacardToolProps> = ({
     setShowClearConfirm(false);
   };
 
-  // Quick Font Sizing Controls
+  // Quick FLT MAX Sizing Controls (maximum cap for flight & gate font scaling)
   const handleScaleDelta = (delta: number) => {
     setStylingSettings((prev) => {
-      const nextScale = Math.min(200, Math.max(50, (prev.fontScale || 100) + delta));
-      const updated = { ...prev, fontScale: nextScale };
+      const nextScale = Math.min(200, Math.max(100, (prev.flightFontScale ?? 100) + delta));
+      const updated = { ...prev, flightFontScale: nextScale };
       WorkspaceSettingsService.savePlacardStyling(updated);
       return updated;
     });
@@ -546,6 +564,18 @@ export const PagingPlacardTool: React.FC<PagingPlacardToolProps> = ({
   );
 
   const totalFlights = validFlights.length > 0 ? validFlights.length : (rawFlights.length > 0 ? 1 : 0);
+  const layoutFlightCount = getPlacardLayoutFlightCount(rawFlights);
+  layoutFlightCountRef.current = layoutFlightCount;
+
+  // Auto-apply the default FLT MAX / DEST MAX values whenever the flight-count layout
+  // changes (1, 2, 3 or 4 flights). Manual adjustments on the same layout are preserved.
+  useEffect(() => {
+    const updated = resolvePlacardLayoutFontMaxUpdate(stylingSettingsRef.current, layoutFlightCount);
+    if (!updated) return;
+    stylingSettingsRef.current = updated;
+    setStylingSettings(updated);
+    WorkspaceSettingsService.savePlacardStyling(updated);
+  }, [layoutFlightCount]);
 
   const sourceFlights = useMemo(() => {
     return validFlights.length > 0 ? validFlights : rawFlights;
@@ -638,6 +668,7 @@ export const PagingPlacardTool: React.FC<PagingPlacardToolProps> = ({
             settings={stylingSettings}
             onChange={setStylingSettings}
             onClose={() => setActivePanelTab('form')}
+            flightCount={layoutFlightCount}
           />
         </div>
       ) : (
@@ -839,7 +870,7 @@ export const PagingPlacardTool: React.FC<PagingPlacardToolProps> = ({
                 <Minus className="w-3 h-3" />
               </button>
               <span className="text-amber-300 font-bold font-mono text-[11px] min-w-[32px] text-center">
-                {stylingSettings.fontScale}%
+                {stylingSettings.flightFontScale ?? 100}%
               </span>
               <button
                 type="button"
@@ -1236,6 +1267,7 @@ export const PagingPlacardTool: React.FC<PagingPlacardToolProps> = ({
         onChange={setStylingSettings}
         mode={currentMode}
         state={activeState}
+        flightCount={layoutFlightCount}
       />
     </div>
   );

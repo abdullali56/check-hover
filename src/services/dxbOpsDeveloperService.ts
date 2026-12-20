@@ -1140,6 +1140,18 @@ export const INITIAL_IMPROVEMENTS: ImprovementLog[] = [
 
 export const INITIAL_CHANGE_LOGS: ChangeLog[] = [
   {
+    changeId: 'CHG-322',
+    version: '4.8.0',
+    date: '2026-12-20',
+    time: '12:00:00',
+    module: 'Paging Placard Auto-Adjusting Layouts & Blueprints',
+    reason: 'Apply mandatory layout-specific FLT MAX / DEST MAX defaults for 1-4 flight placards in both Blueprint settings and Paging Placard',
+    modifiedFeatures: 'Added single source of truth for layout defaults: 1 Flight = FLT MAX 190% / DEST MAX 90%; 2 Flights = 190% / 105%; 3 Flights = 165% / 110%; 4 Flights = 175% / 80%. Blueprint profiles display and apply these values; Paging Placard auto-applies them on flight-count changes, preserves manual FLT/DEST adjustments on the same layout, restores exact defaults on Reset Default, and syncs with the blueprint. Auto-fit caps the rendered size at the configured maximum and reduces below it only to prevent overflow. Print portal is measured off-screen so printed output uses the same auto-fit scale as the live preview.',
+    verificationResult: 'PASS',
+    verifiedBy: 'DXB OPS Developer Suite',
+    diffSummary: 'Updated types/placard.ts, PlacardDesignerSettingsTab.tsx, PagingPlacardTool.tsx, PlacardSettingsPanel.tsx, PlacardSettingsModal.tsx, PlacardPreview.tsx, GlobalPrintPortal.tsx, dxbOpsDeveloperService.ts; added tests/placardFontMaxDefaults.test.ts (60 assertions). TypeScript, placard, design studio, print canvas and production build checks passed; live app checks passed for all four layouts, blueprint sync, manual adjustments, reset, overflow and print parity.',
+  },
+  {
     changeId: 'CHG-321',
     version: '4.7.0',
     date: '2026-11-12',

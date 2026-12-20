@@ -11,6 +11,8 @@ import {
   PlacardStylingSettings,
   DEFAULT_PLACARD_STYLING,
   SavedArrangement,
+  PLACARD_FLIGHT_COUNT_FONT_MAX_DEFAULTS,
+  getPlacardFontMaxDefaults,
 } from '../../types/placard';
 import { PlacardPreview } from './PlacardPreview';
 import { DestinationLookupService } from '../../services/DestinationLookupService';
@@ -71,7 +73,7 @@ interface PresetLayoutProfile {
   examplePlacardType: PlacardType;
 }
 
-const PRESET_LAYOUT_PROFILES: PresetLayoutProfile[] = [
+export const PRESET_LAYOUT_PROFILES: PresetLayoutProfile[] = [
   {
     id: 'profile-1',
     count: 1,
@@ -80,6 +82,7 @@ const PRESET_LAYOUT_PROFILES: PresetLayoutProfile[] = [
     subtitle: 'Ultra-Prominent Single Destination (Auto-Centered, +35% Font Boost)',
     autoScaleDescription: 'Auto-adjusts typography to jumbo prominence (+35%), centers flight and gate for immediate visual recognition at arrival airbridge.',
     recommendedStyling: {
+      ...PLACARD_FLIGHT_COUNT_FONT_MAX_DEFAULTS[1],
       fontScale: 125,
       contentAlignment: 'center',
       autoCenterSingleDest: true,
@@ -111,6 +114,7 @@ const PRESET_LAYOUT_PROFILES: PresetLayoutProfile[] = [
     subtitle: 'Dual-Sector Hub Transfer (Balanced 2-Tier Layout, +15% Font Boost)',
     autoScaleDescription: 'Auto-adjusts typography to high prominence (+15%), partitions upper and lower halves with solid separation line for dual-sector clarity.',
     recommendedStyling: {
+      ...PLACARD_FLIGHT_COUNT_FONT_MAX_DEFAULTS[2],
       fontScale: 115,
       contentAlignment: 'left',
       autoCenterSingleDest: false,
@@ -150,6 +154,7 @@ const PRESET_LAYOUT_PROFILES: PresetLayoutProfile[] = [
     subtitle: 'Regional / GCC Express Transfers (Optimal 3-Row Page Fit)',
     autoScaleDescription: 'Auto-adjusts row spacing and typography (100% standard baseline) to fit 3 distinct connecting destinations cleanly on 1 single page.',
     recommendedStyling: {
+      ...PLACARD_FLIGHT_COUNT_FONT_MAX_DEFAULTS[3],
       fontScale: 105,
       contentAlignment: 'left',
       autoCenterSingleDest: false,
@@ -197,6 +202,7 @@ const PRESET_LAYOUT_PROFILES: PresetLayoutProfile[] = [
     subtitle: 'Full 4-Destination Manifest (Guaranteed 1-Page Maximum Fill)',
     autoScaleDescription: 'Auto-adjusts typography to 90% and content spacing to standard, ensuring exactly 4 destinations fit cleanly without any page overflow.',
     recommendedStyling: {
+      ...PLACARD_FLIGHT_COUNT_FONT_MAX_DEFAULTS[4],
       fontScale: 95,
       contentAlignment: 'left',
       autoCenterSingleDest: false,
@@ -317,8 +323,13 @@ export const PlacardDesignerSettingsTab: React.FC<PlacardDesignerSettingsTabProp
   const liveActivePlacardFlights = usePlacardActiveFlights();
   const [liveActivePlacardState] = useActivePlacardState();
 
-  // Active Layout Profile State
-  const [activeProfileId, setActiveProfileId] = useState<string>('profile-4');
+  // Active Layout Profile State (restored from the active flight-count layout when available)
+  const [activeProfileId, setActiveProfileId] = useState<string>(() => {
+    const loaded = WorkspaceSettingsService.loadPlacardStyling();
+    const layout = loaded.fontMaxDefaultsLayout;
+    if (layout === 1 || layout === 2 || layout === 3 || layout === 4) return `profile-${layout}`;
+    return 'profile-4';
+  });
 
   // Preview Mode: Whether to preview the layout using user's real flights or example flights
   const [previewDataSource, setPreviewDataSource] = useState<'live' | 'example'>(() => {
@@ -328,12 +339,19 @@ export const PlacardDesignerSettingsTab: React.FC<PlacardDesignerSettingsTabProp
   // Active Layout & Styling Settings
   const [styling, setStyling] = useState<PlacardStylingSettings>(() => {
     const loaded = WorkspaceSettingsService.loadPlacardStyling();
-    return {
+    const merged: PlacardStylingSettings = {
       ...DEFAULT_PLACARD_STYLING,
       ...loaded,
       autoAdjustLayout: true,
       autoCenterSingleDest: true,
     };
+    if (merged.fontMaxDefaultsLayout === undefined) {
+      const fourFlightDefaults = getPlacardFontMaxDefaults(4);
+      if (fourFlightDefaults) {
+        return { ...merged, ...fourFlightDefaults, fontMaxDefaultsLayout: 4 };
+      }
+    }
+    return merged;
   });
 
   // Example Flights buffer for when previewDataSource === 'example' or for manual editing
@@ -394,11 +412,12 @@ export const PlacardDesignerSettingsTab: React.FC<PlacardDesignerSettingsTabProp
   const handleSelectProfile = (profile: PresetLayoutProfile) => {
     setActiveProfileId(profile.id);
 
-    // Apply recommended layout styling rules
+    // Apply recommended layout styling rules (includes FLT MAX / DEST MAX defaults)
     const nextStyling: PlacardStylingSettings = {
       ...styling,
       ...profile.recommendedStyling,
       autoAdjustLayout: true,
+      fontMaxDefaultsLayout: profile.count,
     };
     setStyling(nextStyling);
 
@@ -621,7 +640,17 @@ export const PlacardDesignerSettingsTab: React.FC<PlacardDesignerSettingsTabProp
                   <div className="text-[10px] text-[var(--theme-text-secondary)] line-clamp-2 leading-relaxed">
                     {profile.subtitle}
                   </div>
-                  <div className="mt-2 text-[10px] font-mono font-bold text-amber-400/90 truncate">
+                  {(() => {
+                    const defaults = getPlacardFontMaxDefaults(profile.count);
+                    return (
+                      <div className="mt-2 text-[10px] font-mono font-bold text-amber-400/90 truncate">
+                        {defaults
+                          ? `FLT MAX: ${defaults.flightFontScale}% · DEST MAX: ${defaults.destFontScale}%`
+                          : 'Manual FLT / DEST scale'}
+                      </div>
+                    );
+                  })()}
+                  <div className="text-[10px] font-mono text-[var(--theme-text-secondary)] truncate">
                     Font Scale: {profile.recommendedStyling.fontScale}% · {profile.recommendedStyling.contentSpacing}
                   </div>
                 </button>
@@ -661,6 +690,14 @@ export const PlacardDesignerSettingsTab: React.FC<PlacardDesignerSettingsTabProp
                       Recommended: {activeProfile.recommendedStyling.fontScale}% Font Scale
                     </span>
                   </div>
+                  {(() => {
+                    const defaults = getPlacardFontMaxDefaults(activeProfile.count);
+                    return defaults ? (
+                      <div className="text-[11px] font-mono font-bold text-amber-300">
+                        FLT MAX: {defaults.flightFontScale}% · DEST MAX: {defaults.destFontScale}%
+                      </div>
+                    ) : null;
+                  })()}
                   <p className="text-xs text-[var(--theme-text-secondary)] leading-relaxed font-sans">
                     {activeProfile.autoScaleDescription}
                   </p>
@@ -809,6 +846,55 @@ export const PlacardDesignerSettingsTab: React.FC<PlacardDesignerSettingsTabProp
                   <option value="below">Below Flight Line</option>
                   <option value="below-left">Below Left</option>
                 </select>
+              </div>
+            </div>
+
+            {/* Manual FLT MAX & DEST MAX Controls (Auto-Adjusting Engine Maximums) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div>
+                <label
+                  className="flex items-center justify-between text-[11px] text-[var(--theme-text-secondary)] font-mono mb-1"
+                  title="Maximum FLT & Gate font scaling. Auto-fit reduces below this value when needed."
+                >
+                  <span>FLT MAX</span>
+                  <span className="text-amber-400 font-bold">{styling.flightFontScale ?? 100}%</span>
+                </label>
+                <input
+                  type="range"
+                  min={100}
+                  max={200}
+                  step={5}
+                  value={styling.flightFontScale ?? 100}
+                  title="Maximum FLT & Gate font scaling"
+                  onChange={(e) => {
+                    const next = { ...styling, flightFontScale: Number(e.target.value) };
+                    setStyling(next);
+                  }}
+                  className="w-full accent-amber-500 cursor-pointer h-1.5 bg-[var(--theme-card-secondary)] rounded-lg"
+                />
+              </div>
+
+              <div>
+                <label
+                  className="flex items-center justify-between text-[11px] text-[var(--theme-text-secondary)] font-mono mb-1"
+                  title="Maximum destination font scaling. Auto-fit reduces below this value when needed."
+                >
+                  <span>DEST MAX</span>
+                  <span className="text-amber-400 font-bold">{styling.destFontScale ?? 100}%</span>
+                </label>
+                <input
+                  type="range"
+                  min={75}
+                  max={200}
+                  step={5}
+                  value={styling.destFontScale ?? 100}
+                  title="Maximum destination font scaling"
+                  onChange={(e) => {
+                    const next = { ...styling, destFontScale: Number(e.target.value) };
+                    setStyling(next);
+                  }}
+                  className="w-full accent-amber-500 cursor-pointer h-1.5 bg-[var(--theme-card-secondary)] rounded-lg"
+                />
               </div>
             </div>
 

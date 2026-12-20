@@ -78,7 +78,9 @@ export const GlobalPrintPortal: React.FC = () => {
   if (typeof document === 'undefined') return null;
 
   return createPortal(
-    <div id="placard-print-root" className="hidden print:block">
+    // Rendered off-screen on screen so the same auto-fit measurement runs before printing,
+    // and print CSS places it in normal flow exactly at A4 dimensions.
+    <div id="placard-print-root" aria-hidden="true" className="fixed -left-[20000px] top-0 print:static print:left-auto">
       {assignedPageNumbers.map((pageNum) => {
         const pageFlights = pageGroups.get(pageNum) || sourceFlights;
         const pageState: PlacardFormState = {

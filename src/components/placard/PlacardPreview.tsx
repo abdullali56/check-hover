@@ -239,9 +239,11 @@ export const computeFlightFontSizePx = (
 
   const scaleFactor = (settings.fontScale || 100) / 100;
   const flightScale = (settings.flightFontScale ?? 100) / 100;
+  // FLT MAX is a hard maximum: auto-adjust may only reduce below it, never exceed it.
+  const countFactor = Math.min(1, computePlacardCountAdjustmentFactor(settings, flightCount));
   return Math.max(
     10,
-    Math.round(base * scaleFactor * flightScale * computePlacardCountAdjustmentFactor(settings, flightCount))
+    Math.round(base * scaleFactor * flightScale * countFactor)
   );
 };
 
@@ -260,9 +262,11 @@ export const computeDestFontSizePx = (
   const scaleFactor = (settings.fontScale || 100) / 100;
   const entryScale = flightEntry?.destScale ?? settings.destFontScale ?? 100;
   const destScaleFactor = entryScale / 100;
+  // DEST MAX is a hard maximum: auto-adjust may only reduce below it, never exceed it.
+  const countFactor = Math.min(1, computePlacardCountAdjustmentFactor(settings, flightCount));
   return Math.max(
     12,
-    Math.round(base * scaleFactor * destScaleFactor * computePlacardCountAdjustmentFactor(settings, flightCount))
+    Math.round(base * scaleFactor * destScaleFactor * countFactor)
   );
 };
 
@@ -433,6 +437,8 @@ export const PlacardPreview: React.FC<PlacardPreviewProps> = ({
   };
   const { inboundFlight, placardType, remarks, flights: rawFlights, passengerName, passengerTitle } = safeState;
   const flights = Array.isArray(rawFlights) ? rawFlights : [];
+  // Auto-fit shrink factor: starts at 1 (configured maximum) and only reduces when content would overflow.
+  const [overflowFitScale, setOverflowFitScale] = useState(1);
 
   const inboundHeaderInfo = useMemo(
     () => resolvePlacardInboundHeaderInfo(inboundFlight, activeLiveFlights),
@@ -505,11 +511,58 @@ export const PlacardPreview: React.FC<PlacardPreviewProps> = ({
   }
 
   // Compute unified flight and destination font pixel sizes based on settings & flight count
-  // Single-sector and multi-sector routings strictly share identical font-size calculation
-  const getFlightFontSizePx = () => computeFlightFontSizePx(settings, flights.length);
+  // Single-sector and multi-sector routings strictly share identical font-size calculation.
+  // Configured FLT MAX / DEST MAX are hard maximums; auto-fit may only reduce below them.
+  const getFlightFontSizePx = () =>
+    Math.max(10, Math.round(computeFlightFontSizePx(settings, flights.length) * overflowFitScale));
 
   const getDestFontSizePx = (flightEntry?: FlightPlacardEntry) =>
-    computeDestFontSizePx(settings, flights.length, flightEntry);
+    Math.max(12, Math.round(computeDestFontSizePx(settings, flights.length, flightEntry) * overflowFitScale));
+
+  const layoutFitSignature = useMemo(
+    () =>
+      JSON.stringify({
+        f: flights.map((f) => [
+          f?.airlineCode,
+          f?.flightNumber,
+          f?.destinationCode,
+          f?.fullDestination,
+          f?.gate,
+          f?.passengerInfo,
+          f?.showEtd,
+          f?.etd,
+          f?.isManualDestinationOverride,
+          f?.destScale,
+        ]),
+        s: [
+          settings.fontScale,
+          settings.flightFontScale,
+          settings.destFontScale,
+          settings.flightFontSize,
+          settings.destFontSize,
+          settings.headerFontSize,
+          settings.contentSpacing,
+          settings.layoutOrientation,
+          settings.paxBadgePosition,
+          settings.showHeader,
+          settings.showInbound,
+          settings.showRemarks,
+          settings.showFooter,
+          settings.showEmiratesLogo,
+          settings.customHeaderTitle,
+          settings.customSubHeaderTitle,
+          settings.contentAlignment,
+          settings.fontWeight,
+          settings.autoAdjustLayout,
+          settings.autoScaleFontSize,
+          settings.autoCenterSingleDest,
+        ],
+        mode,
+        pageNumber,
+        totalPages,
+      }),
+    [flights, settings, mode, pageNumber, totalPages]
+  );
 
   const getWeightClass = () => {
     if (settings.fontWeight === 'bold') return 'font-bold';
@@ -668,6 +721,32 @@ export const PlacardPreview: React.FC<PlacardPreviewProps> = ({
   }, [flights.length, settings.fontScale]);
 
   const [isDynamicProtectedZoneActive, setIsDynamicProtectedZoneActive] = useState<boolean>(isPredictiveFooterProtection);
+  const lastFitSignatureRef = useRef<string>('');
+
+  // Auto-shrink below the configured FLT MAX / DEST MAX when content would overflow the printable area.
+  useLayoutEffect(() => {
+    const body = contentBodyRef.current;
+    if (!body) return;
+
+    if (lastFitSignatureRef.current !== layoutFitSignature) {
+      lastFitSignatureRef.current = layoutFitSignature;
+      if (overflowFitScale !== 1) {
+        setOverflowFitScale(1);
+        return;
+      }
+    }
+
+    const availableHeight = body.clientHeight;
+    const neededHeight = body.scrollHeight;
+    if (availableHeight > 0 && neededHeight > availableHeight + 1 && overflowFitScale > 0.3) {
+      const ratio = availableHeight / neededHeight;
+      const step = Math.max(0.5, Math.min(0.97, ratio * 0.985));
+      const next = Math.max(0.3, Number((overflowFitScale * step).toFixed(3)));
+      if (next < overflowFitScale - 0.001) {
+        setOverflowFitScale(next);
+      }
+    }
+  }, [layoutFitSignature, overflowFitScale]);
 
   useLayoutEffect(() => {
     const checkFooterProtection = () => {

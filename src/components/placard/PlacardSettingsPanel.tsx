@@ -4,7 +4,7 @@
  */
 
 import React, { useState } from 'react';
-import { PlacardStylingSettings, DEFAULT_PLACARD_STYLING } from '../../types/placard';
+import { PlacardStylingSettings, DEFAULT_PLACARD_STYLING, createDefaultPlacardStylingForFlightCount } from '../../types/placard';
 import { WorkspaceSettingsService } from '../../services/WorkspaceSettingsService';
 import {
   DestinationLookupService,
@@ -45,6 +45,7 @@ interface PlacardSettingsPanelProps {
   onChange: (newSettings: PlacardStylingSettings) => void;
   onClose?: () => void;
   isModal?: boolean;
+  flightCount?: number;
 }
 
 export const PlacardSettingsPanel: React.FC<PlacardSettingsPanelProps> = ({
@@ -52,6 +53,7 @@ export const PlacardSettingsPanel: React.FC<PlacardSettingsPanelProps> = ({
   onChange,
   onClose,
   isModal = false,
+  flightCount,
 }) => {
   const [saveSuccess, setSaveSuccess] = React.useState<boolean>(false);
   const [, forceUpdate] = React.useState({});
@@ -96,8 +98,9 @@ export const PlacardSettingsPanel: React.FC<PlacardSettingsPanelProps> = ({
   };
 
   const handleReset = () => {
-    onChange({ ...DEFAULT_PLACARD_STYLING });
-    WorkspaceSettingsService.savePlacardStyling({ ...DEFAULT_PLACARD_STYLING });
+    const resetSettings = createDefaultPlacardStylingForFlightCount(flightCount ?? 0);
+    onChange(resetSettings);
+    WorkspaceSettingsService.savePlacardStyling(resetSettings);
     flashSave();
   };
 
@@ -635,41 +638,80 @@ export const PlacardSettingsPanel: React.FC<PlacardSettingsPanelProps> = ({
           </div>
         </div>
 
-        {/* FLT & Gate Scale Slider (100% to 200%) */}
-        <div className="pt-2 pb-1 border-t border-[var(--theme-border)]/80 mt-2">
-          <div className="flex items-center justify-between text-xs font-mono mb-1.5">
-            <span className="text-amber-300 font-bold flex items-center gap-1">
-              <Type className="w-3.5 h-3.5 text-amber-400" />
-              FLT & Gate Scale (100% – 200%):
-            </span>
-            <span className="text-amber-300 font-bold bg-[var(--theme-card)] px-2 py-0.5 rounded border border-amber-500/30">
-              {settings.flightFontScale || 100}%
-            </span>
+        {/* FLT MAX & DEST MAX Sliders (Auto-Adjusting Engine Maximums) */}
+        <div className="pt-2 pb-1 border-t border-[var(--theme-border)]/80 mt-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <div className="flex items-center justify-between text-xs font-mono mb-1.5">
+              <span className="text-amber-300 font-bold flex items-center gap-1">
+                <Type className="w-3.5 h-3.5 text-amber-400" />
+                FLT MAX (100% – 200%):
+              </span>
+              <span className="text-amber-300 font-bold bg-[var(--theme-card)] px-2 py-0.5 rounded border border-amber-500/30">
+                {settings.flightFontScale ?? 100}%
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => updateSetting('flightFontScale', Math.max(100, (settings.flightFontScale ?? 100) - 5))}
+                className="px-2.5 py-1 bg-[var(--theme-card)] hover:bg-[var(--theme-card-secondary)] border border-[var(--theme-border)] text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] rounded font-mono text-xs cursor-pointer font-bold transition-colors"
+              >
+                -5%
+              </button>
+              <input
+                type="range"
+                min={100}
+                max={200}
+                step={5}
+                value={settings.flightFontScale ?? 100}
+                onChange={(e) => updateSetting('flightFontScale', parseInt(e.target.value, 10))}
+                className="flex-1 accent-amber-500 cursor-pointer h-2 bg-[var(--theme-card-secondary)] rounded-lg"
+              />
+              <button
+                type="button"
+                onClick={() => updateSetting('flightFontScale', Math.min(200, (settings.flightFontScale ?? 100) + 5))}
+                className="px-2.5 py-1 bg-[var(--theme-card)] hover:bg-[var(--theme-card-secondary)] border border-[var(--theme-border)] text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] rounded font-mono text-xs cursor-pointer font-bold transition-colors"
+              >
+                +5%
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => updateSetting('flightFontScale', Math.max(100, (settings.flightFontScale || 100) - 5))}
-              className="px-2.5 py-1 bg-[var(--theme-card)] hover:bg-[var(--theme-card-secondary)] border border-[var(--theme-border)] text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] rounded font-mono text-xs cursor-pointer font-bold transition-colors"
-            >
-              -5%
-            </button>
-            <input
-              type="range"
-              min={100}
-              max={200}
-              step={5}
-              value={settings.flightFontScale || 100}
-              onChange={(e) => updateSetting('flightFontScale', parseInt(e.target.value, 10))}
-              className="flex-1 accent-amber-500 cursor-pointer h-2 bg-[var(--theme-card-secondary)] rounded-lg"
-            />
-            <button
-              type="button"
-              onClick={() => updateSetting('flightFontScale', Math.min(200, (settings.flightFontScale || 100) + 5))}
-              className="px-2.5 py-1 bg-[var(--theme-card)] hover:bg-[var(--theme-card-secondary)] border border-[var(--theme-border)] text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] rounded font-mono text-xs cursor-pointer font-bold transition-colors"
-            >
-              +5%
-            </button>
+
+          <div>
+            <div className="flex items-center justify-between text-xs font-mono mb-1.5">
+              <span className="text-cyan-300 font-bold flex items-center gap-1">
+                <Type className="w-3.5 h-3.5 text-cyan-400" />
+                DEST MAX (75% – 200%):
+              </span>
+              <span className="text-cyan-300 font-bold bg-[var(--theme-card)] px-2 py-0.5 rounded border border-cyan-500/30">
+                {settings.destFontScale ?? 100}%
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => updateSetting('destFontScale', Math.max(75, (settings.destFontScale ?? 100) - 5))}
+                className="px-2.5 py-1 bg-[var(--theme-card)] hover:bg-[var(--theme-card-secondary)] border border-[var(--theme-border)] text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] rounded font-mono text-xs cursor-pointer font-bold transition-colors"
+              >
+                -5%
+              </button>
+              <input
+                type="range"
+                min={75}
+                max={200}
+                step={5}
+                value={settings.destFontScale ?? 100}
+                onChange={(e) => updateSetting('destFontScale', parseInt(e.target.value, 10))}
+                className="flex-1 accent-cyan-500 cursor-pointer h-2 bg-[var(--theme-card-secondary)] rounded-lg"
+              />
+              <button
+                type="button"
+                onClick={() => updateSetting('destFontScale', Math.min(200, (settings.destFontScale ?? 100) + 5))}
+                className="px-2.5 py-1 bg-[var(--theme-card)] hover:bg-[var(--theme-card-secondary)] border border-[var(--theme-border)] text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] rounded font-mono text-xs cursor-pointer font-bold transition-colors"
+              >
+                +5%
+              </button>
+            </div>
           </div>
         </div>
 

@@ -1776,6 +1776,15 @@ setInterval(async () => {
     currentAoccBroadcast.syncCycle += 1;
     currentAoccBroadcast.syncedAt = Date.now();
     const latestFlights = await refreshAodbFlights();
+    try {
+      const createdGateEvents = gateChangeMonitor.processFlights(latestFlights);
+      gateChangeMonitor.pruneOldData();
+      if (createdGateEvents.length > 0) {
+        broadcast('gate_change:update', { type: 'processed', serverTime: new Date().toISOString() });
+      }
+    } catch (monitorErr) {
+      console.error('[Gate Monitor] Sync cycle processing error:', monitorErr);
+    }
     const payload = getAodbStreamPayload(latestFlights);
 
     // Broadcast synchronized AODB stream & AOCC broadcast to all devices
@@ -3595,20 +3604,24 @@ app.post('/api/chat/messages', (req: Request, res: Response) => {
   res.json({ success: true, message: newMsg, clientMessageId: resolvedClientMessageId });
 });
 
-app.get('/api/gate-monitor/summary', async (req: Request, res: Response) => {
+// Gate monitor endpoints only read in-memory state. Feed processing and pruning run in the server 30s sync loop.
+app.get('/api/gate-monitor/summary', (req: Request, res: Response) => {
   try {
-    const flights = await refreshAodbFlights();
-    gateChangeMonitor.processFlights(flights);
-    res.json(gateChangeMonitor.getSummary(req.query.userId ? String(req.query.userId) : ''));
+    res.json(gateChangeMonitor.getSummary(
+      req.query.userId ? String(req.query.userId) : '',
+      {
+        airline: req.query.airline ? String(req.query.airline) : undefined,
+        terminal: req.query.terminal ? String(req.query.terminal) : undefined,
+        shift: req.query.shift ? String(req.query.shift) : undefined,
+      }
+    ));
   } catch (err: any) {
     res.status(500).json({ success: false, error: err?.message || 'Gate monitor summary failed' });
   }
 });
 
-app.get('/api/gate-monitor/events', async (req: Request, res: Response) => {
+app.get('/api/gate-monitor/events', (req: Request, res: Response) => {
   try {
-    const flights = await refreshAodbFlights();
-    gateChangeMonitor.processFlights(flights);
     res.json({ events: gateChangeMonitor.getEvents({
       operation: req.query.operation ? String(req.query.operation) : undefined,
       status: req.query.status ? String(req.query.status) : undefined,
@@ -3616,6 +3629,15 @@ app.get('/api/gate-monitor/events', async (req: Request, res: Response) => {
       gate: req.query.gate ? String(req.query.gate) : undefined,
       date: req.query.date ? String(req.query.date) : undefined,
       userId: req.query.userId ? String(req.query.userId) : undefined,
+      since: req.query.since ? String(req.query.since) : undefined,
+      limit: req.query.limit ? Number(req.query.limit) : (req.query.pageSize ? undefined : 1000),
+      airline: req.query.airline ? String(req.query.airline) : undefined,
+      terminal: req.query.terminal ? String(req.query.terminal) : undefined,
+      shift: req.query.shift ? String(req.query.shift) : undefined,
+      activeOnly: req.query.active === '1' || req.query.active === 'true',
+      lifecycle: req.query.lifecycle ? String(req.query.lifecycle) : undefined,
+      page: req.query.page ? Number(req.query.page) : undefined,
+      pageSize: req.query.pageSize ? Number(req.query.pageSize) : undefined,
     }) });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err?.message || 'Gate monitor events failed' });
@@ -3626,13 +3648,14 @@ app.post('/api/gate-monitor/acknowledge', (req: Request, res: Response) => {
   const { eventId, userId, userName } = req.body || {};
   const result = gateChangeMonitor.acknowledge(String(eventId || ''), String(userId || ''), String(userName || ''));
   if (!result.success) return res.status(400).json(result);
+  try {
+    broadcast('gate_change:update', { type: 'acknowledged', serverTime: new Date().toISOString() });
+  } catch {}
   return res.json(result);
 });
 
-app.get('/api/gate-monitor/export', async (req: Request, res: Response) => {
+app.get('/api/gate-monitor/export', async (_req: Request, res: Response) => {
   try {
-    const flights = await refreshAodbFlights();
-    gateChangeMonitor.processFlights(flights);
     const workbook = await gateChangeMonitor.buildExcelWorkbook();
     const buffer = await workbook.xlsx.writeBuffer();
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

@@ -430,6 +430,11 @@ export function useChatSocket() {
               break;
             }
 
+            case 'gate_change:update': {
+              window.dispatchEvent(new Event('dxb:gate-change-ws'));
+              break;
+            }
+
             case 'flight:assigned': {
               if (payload?.flightNumber) {
                 updateGlobalFlightStandGate(payload.flightNumber, payload.stand, payload.gate);

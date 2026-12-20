@@ -523,6 +523,11 @@ function AppWorkspaceContent() {
 
       {/* Main Operations Canvas */}
       <main className="flex-1 w-full max-w-full min-w-0 px-2.5 pt-2.5 pb-20 sm:px-6 sm:py-4 overflow-x-hidden">
+        {/* Gate Change Monitor alerts (inline in the page flow, never over header controls) */}
+        <div id="gate-monitor-alert-slot" className="w-full max-w-full min-w-0" />
+
+        {/* Extra bottom space is added inside the alert area so banner buttons scroll clear of the fixed bottom navigation. */}
+
         {/* Live Operations Feed Broadcast Banner (Configurable in Control Settings & Synced every 60s) */}
         {store.operationalSettings.showFeedBanner !== false &&
           activeTab !== 'settings' &&
@@ -1033,9 +1038,6 @@ function AppWorkspaceContent() {
           </div>
         </div>
       )}
-
-      {/* Gate Change Monitor alerts */}
-      <div id="gate-monitor-alert-slot" className="fixed top-4 right-4 z-[90] w-[420px] max-w-[90vw]" />
 
       {/* Floating Tools Action Dock -> DXB OPS Workspace Hub */}
       <FloatingToolsDock

@@ -354,7 +354,7 @@ const HeaderComponent: React.FC<HeaderProps> = ({
       data-design-name="AOCC Header"
       data-design-type="Panel"
       data-design-path="DXB OPS → Top Bar → AOCC Header"
-      className="border-b border-[var(--theme-border)] bg-[var(--theme-header-bg)] sticky top-0 z-50 w-full max-w-full overflow-hidden"
+      className="border-b border-[var(--theme-border)] bg-[var(--theme-header-bg)] sticky top-0 z-50 w-full max-w-full overflow-x-clip overflow-y-visible"
     >
       <div className="w-full max-w-full px-2.5 sm:px-6 py-1.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 min-w-0">
         {/* Left Section: Brand Title & AODB Stream Indicator */}
@@ -478,6 +478,9 @@ const HeaderComponent: React.FC<HeaderProps> = ({
 
         {/* Right Section: DXB OPS Comms Chat Bar + Fullscreen Button + DUTY SHIFT + Clocks */}
         <div className="flex items-center gap-1.5 sm:gap-2 lg:gap-1.5 shrink-0">
+          {/* Gate Change Monitor launcher slot (filled by GateChangeMonitor) — right next to the chat button */}
+          <div id="gate-monitor-header-slot" className="flex items-center shrink-0" />
+
           {/* Dedicated Chat Button in Header — icon only (Desktop / Tablet) */}
           <button
             onClick={onToggleChatDrawer || (() => onSelectTab('chat'))}

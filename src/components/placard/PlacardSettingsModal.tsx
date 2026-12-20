@@ -21,6 +21,7 @@ interface PlacardSettingsModalProps {
   onChange: (newSettings: PlacardStylingSettings) => void;
   mode?: PlacardMode;
   state?: PlacardFormState;
+  flightCount?: number;
 }
 
 export const PlacardSettingsModal: React.FC<PlacardSettingsModalProps> = ({
@@ -30,6 +31,7 @@ export const PlacardSettingsModal: React.FC<PlacardSettingsModalProps> = ({
   onChange,
   mode = 'GRID_TABLE',
   state,
+  flightCount,
 }) => {
   if (!isOpen) return null;
 
@@ -107,6 +109,7 @@ export const PlacardSettingsModal: React.FC<PlacardSettingsModalProps> = ({
               onChange={onChange}
               onClose={onClose}
               isModal={true}
+              flightCount={flightCount ?? (Array.isArray(state?.flights) ? state.flights.length : fallbackState.flights.length)}
             />
           </div>
 
