@@ -353,11 +353,11 @@ const ACTION_PLAN_COLUMN_FILTERS: Record<
   string,
   { field: keyof ActionPlanColumnFilters; shortLabel: string; placeholder: string; ariaLabel: string }
 > = {
-  inboundFlt: { field: 'inboundFlight', shortLabel: 'IN', placeholder: '220', ariaLabel: 'Filter inbound flight' },
-  origin: { field: 'origin', shortLabel: 'ORG', placeholder: 'ORD', ariaLabel: 'Filter origin' },
-  outboundFlt: { field: 'outboundFlight', shortLabel: 'OUT', placeholder: '542', ariaLabel: 'Filter outbound flight' },
-  destination: { field: 'destination', shortLabel: 'DST', placeholder: 'MAA', ariaLabel: 'Filter destination' },
-  followBy: { field: 'followUpBy', shortLabel: 'BY', placeholder: 'KHAN', ariaLabel: 'Filter follow-up assignee' },
+  inboundFlt: { field: 'inboundFlight', shortLabel: 'IN', placeholder: '', ariaLabel: 'Filter inbound flight' },
+  origin: { field: 'origin', shortLabel: 'ORG', placeholder: '', ariaLabel: 'Filter origin' },
+  outboundFlt: { field: 'outboundFlight', shortLabel: 'OUT', placeholder: '', ariaLabel: 'Filter outbound flight' },
+  destination: { field: 'destination', shortLabel: 'DST', placeholder: '', ariaLabel: 'Filter destination' },
+  followBy: { field: 'followUpBy', shortLabel: 'BY', placeholder: '', ariaLabel: 'Filter follow-up assignee' },
 };
 
 export const ACTION_PLAN_TABLE_MIN_WIDTH = 1592;

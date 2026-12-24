@@ -138,7 +138,7 @@ export async function runActionPlanLayoutContractTests() {
   assert(
     tsx.includes("key: 'followBy', label: 'Follow Up By'") &&
       !tsx.includes("label: 'ECC Intel'") &&
-      tsx.includes("shortLabel: 'BY', placeholder: 'KHAN'"),
+      tsx.includes("shortLabel: 'BY', placeholder: ''"),
     'ECC Intel is replaced by a searchable Follow Up By assignment column'
   );
   assert(

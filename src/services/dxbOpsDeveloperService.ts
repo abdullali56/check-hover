@@ -1006,8 +1006,8 @@ export const INITIAL_REGRESSION_RULES: RegressionRule[] = [
   {
     ruleId: 'REG-121',
     linkedBugId: 'B-121',
-    fixedIssue: 'Search results displaying flights > 12 hours away',
-    protectionRule: 'searchFlights must strictly exclude any flight with operational countdown > 720 minutes (12 hours).',
+    fixedIssue: 'Search results displaying flights outside today\'s Dubai calendar date',
+    protectionRule: 'searchFlights must search only today\'s Dubai calendar date [00:00 GST to before 00:00 GST tomorrow) and must never search yesterday or tomorrow.',
     module: 'AOCC Live Search',
     createdAt: '2026-10-29T15:35:00Z',
     status: 'ACTIVE',
@@ -2007,29 +2007,31 @@ export class DxbOpsDeveloperService {
     });
 
     // --------------------------------------------------------------------------
-    // Test 8: 12-Hour Operational Window Search Filter (Bug B-121 & Rule R-121)
+    // Test 8: Strict Dubai TODAY-Only Search Filter (Bug B-121 & Rule R-121)
     // --------------------------------------------------------------------------
-    const test8Name = 'AOCC Live Search: 12-Hour Operational Window Filter Invariant';
+    const test8Name = 'AOCC Live Search: Strict Dubai Calendar-Day Filter Invariant';
     const mockSearchFlights = [
-      { flightNumber: 'EK335', arrivalDepartureFlag: 'A', scheduledOnblockTime: '2026-10-29T04:45:00Z', origin_iata: 'MNL' }, // ~2h
-      { flightNumber: 'EK333', arrivalDepartureFlag: 'A', scheduledOnblockTime: '2026-10-29T23:10:00Z', origin_iata: 'MNL' }, // ~20h
+      { aodbUniqueField: 'T8-TODAY', flightNumber: 'EK335', arrivalDepartureFlag: 'A', scheduledOnblockTime: '2026-10-29T04:45:00Z', origin_iata: 'MNL' },
+      { aodbUniqueField: 'T8-TOMORROW', flightNumber: 'EK333', arrivalDepartureFlag: 'A', scheduledOnblockTime: '2026-10-30T01:00:00Z', origin_iata: 'MNL' },
+      { aodbUniqueField: 'T8-YESTERDAY', flightNumber: 'EK332', arrivalDepartureFlag: 'A', scheduledOnblockTime: '2026-10-28T23:10:00Z', origin_iata: 'MNL' },
     ] as any;
     const searchRes = searchFlights(mockSearchFlights, 'MNL', Date.parse('2026-10-29T02:30:00Z'));
     const test8Passed =
       searchRes.some((f) => f.flightNumber === 'EK335') &&
-      !searchRes.some((f) => f.flightNumber === 'EK333');
+      !searchRes.some((f) => f.flightNumber === 'EK333') &&
+      !searchRes.some((f) => f.flightNumber === 'EK332');
     results.push({
       verificationId: 'VER-008',
       testName: test8Name,
-      testInputs: 'Search Query "MNL" with 2h (EK335) and 20h (EK333) flights',
-      expectedOutput: 'Includes 2h flight (EK335), excludes 20h flight (EK333) exceeding 12h threshold',
+      testInputs: 'Search Query "MNL" with today (EK335), tomorrow (EK333), and yesterday (EK332) flights',
+      expectedOutput: 'Includes today flight (EK335), excludes tomorrow (EK333) and yesterday (EK332)',
       actualOutput: `Returned flights: ${searchRes.map((f) => f.flightNumber).join(', ')}`,
       result: test8Passed ? 'PASS' : 'FAIL',
       testDate: nowIso,
       tester: 'DXB OPS Self-Diagnosing Auditor',
       module: 'AOCC Live Search',
       executionTimeMs: 1,
-      details: test8Passed ? '12-Hour search operational window threshold verified.' : 'FAIL: Search returned flight > 12 hours!',
+      details: test8Passed ? 'Strict Dubai calendar-day search verified.' : 'FAIL: Search returned yesterday or tomorrow flight!',
     });
 
     // --------------------------------------------------------------------------

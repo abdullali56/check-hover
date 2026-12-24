@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrivalArea, DxbRawFlight, ShiftType } from '../types/flight';
-import { compareFlightCountdown, getActualArrivalTime, getCountdownTierStyle, getFlightAfterShiftStatus, getFlightCountdown, getGateDisplay, getScheduledArrivalTime, getTerminalDisplay, parseDxbFlightDateTime, formatCustomCountdown, filterCompletedFlights, formatFlightStatusDisplay, getFlightGateConflict, sortFlightsByCountdown, cleanGateOrStand, isFlightEarly, getEarlyMinutes, formatFlightNumber } from '../utils/flightUtils';
+import { compareFlightCountdown, getActualArrivalTime, getCountdownTierStyle, getFlightAfterShiftStatus, getFlightCountdown, getGateDisplay, getScheduledArrivalTime, getTerminalDisplay, parseDxbFlightDateTime, formatCustomCountdown, filterCompletedFlights, formatFlightStatusDisplay, getFlightGateConflict, sortFlightsByCountdown, cleanGateOrStand, isFlightEarly, getEarlyMinutes, formatFlightNumber, isFlightOutsideSelectedShift } from '../utils/flightUtils';
 import { resolveArrivalMapping } from '../utils/standGateMapping';
 import { StandGateStore, useStandGateStore } from '../utils/standGateStore';
 import { EmptyOrUnavailable } from './EmptyOrUnavailable';
@@ -29,6 +29,7 @@ interface ArrivalsPanelProps {
   onQuickMap?: (stand?: string, gate?: string, direction?: 'Arrival' | 'Departure', flightNumber?: string) => void;
   isAoccOverview?: boolean;
   shiftFilter?: ShiftType;
+  isGlobalSearchActive?: boolean;
 }
 
 export type SelectableArrivalArea = ArrivalArea | 'Unmapped';
@@ -89,6 +90,7 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
   onQuickMap,
   isAoccOverview = false,
   shiftFilter = 'CURRENT',
+  isGlobalSearchActive = false,
 }) => {
   const store = useStandGateStore();
   const { userId } = useDXBTheme();
@@ -184,10 +186,11 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
   // Apply hide completed & overdue filtering (default +10m threshold) if hideArrived is enabled
   const autoHideThreshold = store.operationalSettings.autoHideThresholdMinutes ?? 10;
   const activeFlights = useMemo(() => {
+    if (isGlobalSearchActive) return flights;
     return hideArrived
       ? filterCompletedFlights(flights, true, autoHideThreshold, now)
       : flights;
-  }, [flights, hideArrived, autoHideThreshold, now]);
+  }, [flights, hideArrived, autoHideThreshold, now, isGlobalSearchActive]);
 
   // Dynamic available statuses from active arrivals including Early, Cancelled, Estimated, Delayed, etc.
   const availableStatuses = useMemo(() => {
@@ -251,6 +254,7 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
 
   // Filter by Multi-Selected Arrival Areas and Flight Status (including Early arrival filter)
   const filteredFlights = useMemo(() => {
+    if (isGlobalSearchActive) return activeFlights;
     return activeFlights.filter((f) => {
       if (selectedAreas.length > 0) {
         const mapping = resolveArrivalMapping(f.aircraftParkingPosition, f.gateNumber, f.aircraftTerminal);
@@ -280,7 +284,7 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
       }
       return true;
     });
-  }, [activeFlights, selectedAreas, selectedStatuses]);
+  }, [activeFlights, selectedAreas, selectedStatuses, isGlobalSearchActive]);
 
   // Sort arrivals accurately - default by less countdown on top
   const sortedFlights = useMemo(() => {
@@ -982,15 +986,17 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
                         </div>
                         {(() => {
                           const afterShift = getFlightAfterShiftStatus(flight, shiftFilter);
-                          if (!afterShift.isAfterShift) return null;
+                          const outsideShift = isGlobalSearchActive && isFlightOutsideSelectedShift(flight, shiftFilter);
+                          const showOutside = isGlobalSearchActive ? outsideShift : afterShift.isAfterShift;
+                          if (!showOutside) return null;
                           return (
                             <div className="mt-0.5">
                               <span
-                                title={afterShift.message}
+                                title={outsideShift ? 'This flight operates in a different shift today.' : afterShift.message}
                                 className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border border-amber-500/40 bg-amber-500/15 text-amber-500 whitespace-nowrap"
                               >
                                 <Clock className="w-2.5 h-2.5 shrink-0" />
-                                <span>Arrives after {afterShift.boundaryClock}</span>
+                                <span>{outsideShift ? 'OUTSIDE CURRENT SHIFT' : `Arrives after ${afterShift.boundaryClock}`}</span>
                               </span>
                             </div>
                           );
@@ -1071,7 +1077,9 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
                   <div className="flex flex-col items-center justify-center gap-2">
                     <Filter className="w-6 h-6 text-[var(--theme-text-secondary)]" />
                     <span className="font-sans font-semibold text-[var(--theme-text-secondary)]">
-                      {flights.length === 0
+                      {isGlobalSearchActive
+                        ? 'Flight Not Found'
+                        : flights.length === 0
                         ? 'No live arrivals matching active shift or airline filters.'
                         : selectedAreas.length > 0
                         ? `No arrivals matching Arrival Area(s) "${selectedAreas.join(' + ')}"${selectedStatuses.length > 0 ? ` and status "${activeStatusLabel}"` : ''}.`
@@ -1392,7 +1400,9 @@ const ArrivalsPanelComponent: React.FC<ArrivalsPanelProps> = ({
           <div className="p-8 text-center text-[var(--theme-text-secondary)] font-mono text-xs">
             <Filter className="w-6 h-6 text-[var(--theme-text-secondary)] mx-auto mb-2" />
             <p className="font-sans font-semibold text-[var(--theme-text-secondary)]">
-              {flights.length === 0
+              {isGlobalSearchActive
+                ? 'Flight Not Found'
+                : flights.length === 0
                 ? 'No live arrivals matching active shift or airline filters.'
                 : selectedAreas.length > 0
                 ? `No arrivals matching Arrival Area(s) "${selectedAreas.join(' + ')}"${selectedStatuses.length > 0 ? ` and status "${activeStatusLabel}"` : ''}.`

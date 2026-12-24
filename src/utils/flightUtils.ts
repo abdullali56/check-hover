@@ -94,6 +94,137 @@ export function isTodayInDxb(isoString?: string): boolean {
   return getDxbDateKey(isoString) === getCurrentDxbDateString();
 }
 
+export interface DxbCalendarDayWindow {
+  dateKey: string;
+  startMs: number;
+  endMs: number;
+  startIso: string;
+  endIso: string;
+}
+
+/**
+ * Strict Dubai calendar-day window [00:00:00 GST today, 00:00:00 GST tomorrow).
+ * This is a calendar date window, not a rolling 24-hour period.
+ */
+export function getDxbCalendarDayWindow(referenceDate?: Date | number): DxbCalendarDayWindow {
+  const dxb = getAuthoritativeDxbNow(referenceDate);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const dateKey = `${dxb.year}-${pad(dxb.month)}-${pad(dxb.day)}`;
+  const nextDxb = getAuthoritativeDxbNow(Date.UTC(dxb.year, dxb.month - 1, dxb.day + 1, -4, 0, 0));
+  const nextDateKey = `${nextDxb.year}-${pad(nextDxb.month)}-${pad(nextDxb.day)}`;
+  // Dubai is fixed UTC+04:00; midnight GST is 20:00 UTC on the previous UTC day.
+  const startMs = Date.UTC(dxb.year, dxb.month - 1, dxb.day, -4, 0, 0);
+  const endMs = Date.UTC(dxb.year, dxb.month - 1, dxb.day + 1, -4, 0, 0);
+  return {
+    dateKey,
+    startMs,
+    endMs,
+    startIso: `${dateKey}T00:00:00+04:00`,
+    endIso: `${nextDateKey}T00:00:00+04:00`,
+  };
+}
+
+/**
+ * Scheduled STA/STD timestamp for a flight, anchored in Asia/Dubai.
+ */
+export function getFlightScheduledDxbMs(
+  flight: DxbRawFlight,
+  referenceDate?: Date | number
+): number | null {
+  const ref = getAuthoritativeDxbNow(referenceDate);
+  return parseFlightScheduledDxb(flight, { year: ref.year, month: ref.month });
+}
+
+/**
+ * Strict TODAY-only check for a flight's scheduled STA/STD in Dubai local time.
+ */
+export function isFlightScheduledOnDxbToday(
+  flight: DxbRawFlight,
+  referenceDate?: Date | number
+): boolean {
+  const scheduledMs = getFlightScheduledDxbMs(flight, referenceDate);
+  if (scheduledMs === null || Number.isNaN(scheduledMs)) return false;
+  const today = getDxbCalendarDayWindow(referenceDate);
+  return scheduledMs >= today.startMs && scheduledMs < today.endMs;
+}
+
+/**
+ * Keep only flights whose scheduled STA/STD falls on today's Dubai calendar date.
+ * Missing or unparseable scheduled datetimes are excluded (never guessed).
+ */
+export function filterFlightsToDxbToday(
+  flights: DxbRawFlight[],
+  referenceDate?: Date | number
+): DxbRawFlight[] {
+  if (!Array.isArray(flights)) return [];
+  const today = getDxbCalendarDayWindow(referenceDate);
+  return flights.filter((flight) => {
+    const scheduledMs = getFlightScheduledDxbMs(flight, referenceDate);
+    return scheduledMs !== null && !Number.isNaN(scheduledMs) && scheduledMs >= today.startMs && scheduledMs < today.endMs;
+  });
+}
+
+/**
+ * Prevent duplicate flight records from appearing more than once.
+ */
+export function dedupeDxbFlights(flights: DxbRawFlight[]): DxbRawFlight[] {
+  const seen = new Set<string>();
+  const unique: DxbRawFlight[] = [];
+  for (const flight of flights) {
+    if (!flight) continue;
+    const key = flight.aodbUniqueField
+      ? `UID:${flight.aodbUniqueField}`
+      : `KEY:${flight.flightNumber || ''}|${flight.arrivalDepartureFlag || ''}|${flight.scheduledOnblockTime || flight.scheduledoffblockTime || ''}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(flight);
+  }
+  return unique;
+}
+
+/**
+ * Morning Shift: 05:00-16:59:59 GST. Night Shift: 17:00-04:59:59 GST.
+ */
+export function getFlightDxbShiftType(
+  flight: DxbRawFlight,
+  referenceDate?: Date | number
+): 'MORNING' | 'NIGHT' | null {
+  const scheduledMs = getFlightScheduledDxbMs(flight, referenceDate);
+  if (scheduledMs === null || Number.isNaN(scheduledMs)) return null;
+  const scheduledDxb = getAuthoritativeDxbNow(scheduledMs);
+  return scheduledDxb.hour >= 5 && scheduledDxb.hour < 17 ? 'MORNING' : 'NIGHT';
+}
+
+/**
+ * Resolve the effective shift selection (CURRENT uses the live Dubai clock; ALL has no shift restriction).
+ */
+export function getSelectedDxbShiftType(
+  shift: ShiftType,
+  referenceDate?: Date | number
+): 'MORNING' | 'NIGHT' | null {
+  const raw = Array.isArray(shift) ? shift[0] || 'CURRENT' : shift || 'CURRENT';
+  const value = String(raw).toUpperCase();
+  if (value === 'ALL') return null;
+  if (value === 'MORNING') return 'MORNING';
+  if (value === 'NIGHT') return 'NIGHT';
+  return getCurrentDxbShift(referenceDate);
+}
+
+/**
+ * True when a flight operates today but its scheduled shift differs from the selected/live shift.
+ */
+export function isFlightOutsideSelectedShift(
+  flight: DxbRawFlight,
+  shift: ShiftType,
+  referenceDate?: Date | number
+): boolean {
+  const selectedShift = getSelectedDxbShiftType(shift, referenceDate);
+  if (!selectedShift) return false;
+  const flightShift = getFlightDxbShiftType(flight, referenceDate);
+  if (!flightShift) return false;
+  return flightShift !== selectedShift;
+}
+
 /**
  * Strips repeated "Gate" or "Stand" prefixes from raw values (e.g. "Gate Gate B15" -> "B15")
  */
@@ -1445,27 +1576,17 @@ export function filterByShift(
   const sStr = String(rawShift).toUpperCase();
 
   const dxb = getAuthoritativeDxbNow(referenceDate);
+  const todayWindow = getDxbCalendarDayWindow(referenceDate);
+  const isAll = sStr === 'ALL' || !sStr;
+  const activeShift = (dxb.hour >= 5 && dxb.hour < 17) ? 'MORNING' : 'NIGHT';
+  const window = getShiftWindow(isAll ? activeShift : (rawShift as ShiftType), referenceDate);
 
-  if (sStr === 'ALL' || !sStr) {
-    const activeShift = (dxb.hour >= 5 && dxb.hour < 17) ? 'MORNING' : 'NIGHT';
-    const window = getShiftWindow(activeShift, referenceDate);
-    lastShiftDiagnostics = {
-      nowDxb: dxb.isoString,
-      activeShift,
-      shiftStart: window.startIso,
-      shiftEnd: window.endIso,
-      totalRecords: flights.length,
-      validScheduledRecords: flights.length,
-      recordsInsideShift: flights.length,
-      excludedBeforeShift: 0,
-      excludedAfterShift: 0,
-      excludedInvalidDatetime: 0,
-    };
-    return flights;
-  }
-
-  const window = getShiftWindow(rawShift as ShiftType, referenceDate);
-  const { startMs: shiftStartMs, endMs: shiftEndMs, startIso: shiftStartIso, endIso: shiftEndIso, type: activeShift } = window;
+  // Strict TODAY-only visibility: the displayed window is the selected shift
+  // intersected with today's Dubai calendar day.
+  const effectiveStartMs = isAll ? todayWindow.startMs : Math.max(window.startMs, todayWindow.startMs);
+  const effectiveEndMs = isAll ? todayWindow.endMs : Math.min(window.endMs, todayWindow.endMs);
+  const effectiveStartIso = isAll ? todayWindow.startIso : getAuthoritativeDxbNow(effectiveStartMs).isoString;
+  const effectiveEndIso = isAll ? todayWindow.endIso : getAuthoritativeDxbNow(effectiveEndMs).isoString;
 
   let validScheduledRecords = 0;
   let recordsInsideShift = 0;
@@ -1485,29 +1606,28 @@ export function filterByShift(
 
     validScheduledRecords++;
 
-    if (scheduledAtDxb < shiftStartMs) {
+    if (scheduledAtDxb < effectiveStartMs) {
       excludedBeforeShift++;
       continue;
     }
 
-    if (scheduledAtDxb >= shiftEndMs) {
+    if (scheduledAtDxb >= effectiveEndMs) {
       excludedAfterShift++;
       continue;
     }
 
-    // Flight belongs to the selected shift only when scheduledAtDxb >= shiftStart AND scheduledAtDxb < shiftEnd
     recordsInsideShift++;
     validShiftFlights.push({ flight: f, scheduledAtDxb });
   }
 
-  // Sort final filtered records chronologically by scheduledAtDxb ascending (including across midnight)
+  // Sort final filtered records chronologically by scheduledAtDxb ascending
   validShiftFlights.sort((a, b) => a.scheduledAtDxb - b.scheduledAtDxb);
 
   lastShiftDiagnostics = {
     nowDxb: dxb.isoString,
     activeShift,
-    shiftStart: shiftStartIso,
-    shiftEnd: shiftEndIso,
+    shiftStart: effectiveStartIso,
+    shiftEnd: effectiveEndIso,
     totalRecords: flights.length,
     validScheduledRecords,
     recordsInsideShift,
@@ -2043,24 +2163,12 @@ export function matchStationQuery(
 }
 
 /**
- * Filter flights by search query across all fields (flight number, origin/destination codes & cities,
- * codeshares, airlines, gates, stands, concourses, arrival areas, terminals, and baggage belts).
+ * Match a flight against a search query across flight number, codeshares, stations, airline,
+ * terminal, gate, stand, mapped area/concourse, and baggage belt.
  */
-export function searchFlights(flights: DxbRawFlight[], query: string, nowMs = Date.now()): DxbRawFlight[] {
-  const clean = query.trim().toLowerCase();
-  if (!clean) return flights;
-
-  const MAX_SEARCH_WINDOW_MINUTES = 720; // 12 hours operational limit for search bar results
-  const cleanAlphanumeric = clean.replace(/[^a-z0-9]/g, '');
-
-  return flights.filter((f) => {
-    // Exclude flights whose countdown time exceeds 12 hours (720 minutes)
-    const cd = getFlightCountdown(f, nowMs);
-    if (cd.minutes > MAX_SEARCH_WINDOW_MINUTES) {
-      return false;
-    }
-
-    const isArrival = f.arrivalDepartureFlag === 'A';
+function matchesFlightSearchQuery(flight: DxbRawFlight, clean: string, cleanAlphanumeric: string): boolean {
+  const f = flight;
+  const isArrival = f.arrivalDepartureFlag === 'A';
 
     // 1. Flight Numbers & Codeshares (e.g. EK 201, EK201, 201, SA 7159)
     const flightNo = (f.flightNumber || '').toLowerCase();
@@ -2163,8 +2271,20 @@ export function searchFlights(flights: DxbRawFlight[], query: string, nowMs = Da
       return true;
     }
 
-    return false;
-  });
+  return false;
+}
+
+/**
+ * Global flight search: strictly TODAY's Dubai calendar date only, then match query.
+ * Ignores shift, airline, terminal, area, concourse, day, and completion filters.
+ * Uses no rolling 24-hour or 12-hour countdown window.
+ */
+export function searchFlights(flights: DxbRawFlight[], query: string, nowMs = Date.now()): DxbRawFlight[] {
+  const todayFlights = dedupeDxbFlights(filterFlightsToDxbToday(flights, nowMs));
+  const clean = query.trim().toLowerCase();
+  if (!clean) return todayFlights;
+  const cleanAlphanumeric = clean.replace(/[^a-z0-9]/g, '');
+  return todayFlights.filter((f) => matchesFlightSearchQuery(f, clean, cleanAlphanumeric));
 }
 
 /**

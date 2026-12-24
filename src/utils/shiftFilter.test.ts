@@ -230,11 +230,11 @@ console.log('=== RUNNING DXB LIVE SHIFT FILTER VERIFICATION SUITE ===\n');
     activeShift === 'NIGHT' &&
       resultNumbers.includes('EK 1700') &&
       resultNumbers.includes('EK 2345') &&
-      resultNumbers.includes('EK 0030') &&
-      resultNumbers.includes('EK 0459') &&
+      !resultNumbers.includes('EK 0030') &&
+      !resultNumbers.includes('EK 0459') &&
       !resultNumbers.includes('EK 1659') &&
       !resultNumbers.includes('EK 0500-NEXT'),
-    'Night Shift Evening: 18:00 DXB includes [3 Nov 17:00 to 4 Nov 05:00) and excludes boundaries correctly'
+    'Night Shift Evening (strict today): 18:00 DXB includes today [17:00 to 24:00) and excludes tomorrow early flights'
   );
 }
 
@@ -271,11 +271,11 @@ console.log('=== RUNNING DXB LIVE SHIFT FILTER VERIFICATION SUITE ===\n');
 
   assert(
     activeShift === 'NIGHT' &&
-      names.includes('EK-PREV-EVE') &&
+      !names.includes('EK-PREV-EVE') &&
       names.includes('EK-EARLY-AM') &&
       !names.includes('EK-LATER-AM') &&
       !names.includes('EK-YESTERDAY-AM'),
-    'Night Shift Post-Midnight: 02:00 DXB preserves active overnight window (yesterday 17:00 to today 05:00)'
+    'Night Shift Post-Midnight (strict today): 02:00 DXB includes today [00:00 to 05:00) and excludes yesterday evening'
   );
 }
 
@@ -306,11 +306,10 @@ console.log('=== RUNNING DXB LIVE SHIFT FILTER VERIFICATION SUITE ===\n');
   const ordered = filtered.map((f) => f.flightNumber);
 
   assert(
-    ordered[0] === 'FLT-1830' &&
-      ordered[1] === 'FLT-2345' &&
-      ordered[2] === 'FLT-0015' &&
-      ordered[3] === 'FLT-0200',
-    'Chronological Sorting: Correctly orders 18:30 -> 23:45 -> 00:15 -> 02:00 across midnight'
+    ordered.length === 2 &&
+      ordered[0] === 'FLT-1830' &&
+      ordered[1] === 'FLT-2345',
+    'Chronological Sorting (strict today): Orders today 18:30 -> 23:45 and excludes tomorrow 00:15 and 02:00'
   );
 }
 
@@ -422,8 +421,8 @@ console.log('=== RUNNING DXB LIVE SHIFT FILTER VERIFICATION SUITE ===\n');
   const filteredDec = filterByShift([flightNextYear], 'CURRENT', refDateDec31);
 
   assert(
-    dxbParts.year === 2027 && dxbParts.month === 1 && dxbParts.day === 1 && filteredDec.length === 1,
-    'Year Boundary: At 31 Dec, flight on 01 Jan automatically derives next operational year (2027)'
+    dxbParts.year === 2027 && dxbParts.month === 1 && dxbParts.day === 1 && filteredDec.length === 0,
+    'Year Boundary (strict today): At 31 Dec, flight on 01 Jan derives next year (2027) and is excluded from today'
   );
 }
 
@@ -510,7 +509,12 @@ console.log('=== RUNNING DXB LIVE SHIFT FILTER VERIFICATION SUITE ===\n');
   const f3 = createMockFlight({ flightNumber: 'F3', scheduledOnblockTime: '2026-11-04T02:00:00+04:00' });
 
   const filtered = filterByShift([f1, f2, f3], 'ALL', refDate);
-  assert(filtered.length === 3, 'All Shifts: "ALL" returns all flights across operational shifts');
+  assert(
+    filtered.length === 2 &&
+      filtered.some((f) => f.flightNumber === 'F1') &&
+      filtered.some((f) => f.flightNumber === 'F2'),
+    'All Shifts (strict today): "ALL" returns today flights and excludes tomorrow'
+  );
 }
 
 // ----------------------------------------------------------------------------

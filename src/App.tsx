@@ -7,7 +7,7 @@ import React, { useCallback, useEffect, useMemo, useState, useRef, Suspense } fr
 import { AirlineFilter, DayFilter, DxbRawFlight, LiveFeedResponse, ShiftType, TerminalFilter, ViewTab } from './types/flight';
 import { lazyWithRetry, ScopedToolErrorBoundary } from './utils/lazyWithRetry';
 import { FloatingWindowState } from './types/placard';
-import { deriveConnectionAlerts, filterByAirline, filterByDay, filterByShift, filterByTerminal, filterCompletedFlights, getAuthoritativeDxbNow, getCurrentDxbShift, getShiftWindow, isCompletedFlight, parseFlightScheduledDxb, searchFlights, sortFlightsByCountdown, sortFlightsByScheduledTime } from './utils/flightUtils';
+import { deriveConnectionAlerts, filterByAirline, filterByDay, filterByShift, filterByTerminal, filterCompletedFlights, filterFlightsToDxbToday, getAuthoritativeDxbNow, getCurrentDxbShift, getShiftWindow, isCompletedFlight, parseFlightScheduledDxb, searchFlights, sortFlightsByCountdown, sortFlightsByScheduledTime } from './utils/flightUtils';
 import { useStandGateStore, StandGateStore } from './utils/standGateStore';
 import { useChatSocket } from './utils/useChatSocket';
 import { Header } from './components/Header';
@@ -143,6 +143,39 @@ function AppWorkspaceContent() {
   const [hideCompleted, setHideCompleted] = useState<boolean>(store.operationalSettings.autoHideCompleted ?? true);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [activeTab, setActiveTab] = useState<ViewTab>('all');
+  const [dxbClockMs, setDxbClockMs] = useState<number>(() => Date.now());
+
+  // Re-evaluate Dubai date/shift automatically at 00:00, 05:00, and 17:00 GST without a refresh.
+  useEffect(() => {
+    let boundaryTimeout: ReturnType<typeof setTimeout> | undefined;
+    const refreshClock = () => setDxbClockMs(Date.now());
+    const scheduleNextBoundary = () => {
+      const now = Date.now();
+      const dxb = getAuthoritativeDxbNow(now);
+      const dayStartMs = Date.UTC(dxb.year, dxb.month - 1, dxb.day, -4, 0, 0);
+      const boundaries = [
+        dayStartMs + 5 * 60 * 60 * 1000,
+        dayStartMs + 17 * 60 * 60 * 1000,
+        dayStartMs + 24 * 60 * 60 * 1000,
+      ].filter((t) => t > now);
+      const nextBoundary = boundaries.length > 0 ? Math.min(...boundaries) : now + 60_000;
+      boundaryTimeout = setTimeout(() => {
+        refreshClock();
+        scheduleNextBoundary();
+      }, Math.max(250, nextBoundary - now + 50));
+    };
+    scheduleNextBoundary();
+    const interval = setInterval(refreshClock, 30_000);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') refreshClock();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      clearInterval(interval);
+      if (boundaryTimeout) clearTimeout(boundaryTimeout);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
 
   // Detect QR Sync URL parameters on initial load
   useEffect(() => {
@@ -356,15 +389,24 @@ function AppWorkspaceContent() {
 
   const isSearching = !!searchQuery.trim();
 
+  // Suggestions stay today-only, even when the live feed has yesterday and tomorrow records.
+  const searchSuggestionFlights = useMemo(() => filterFlightsToDxbToday(allFlights, dxbClockMs), [allFlights, dxbClockMs]);
+
+  // Global Flight Search: strictly TODAY's authorized flights, independent of all display filters.
+  const searchResults = useMemo(() => {
+    if (!isSearching) return [];
+    return searchFlights(allFlights, searchQuery, dxbClockMs);
+  }, [allFlights, searchQuery, isSearching, dxbClockMs]);
+
   // Action Plan flights (arrivals and departures) shown even after the current shift boundary.
   const afterShiftPlanFlights = useMemo(() => {
     const rawShiftFilter = String(
       Array.isArray(shiftFilter) ? shiftFilter[0] : shiftFilter || 'CURRENT'
     ).toUpperCase();
     if (rawShiftFilter === 'ALL') return [];
-    const shiftWindow = getShiftWindow(shiftFilter);
+    const shiftWindow = getShiftWindow(shiftFilter, dxbClockMs);
     const nextWindow = getShiftWindow('CURRENT', shiftWindow.endMs + 60000);
-    const dxbNow = getAuthoritativeDxbNow();
+    const dxbNow = getAuthoritativeDxbNow(dxbClockMs);
     const inboundPlanFlights = new Set<string>();
     const outboundPlanFlights = new Set<string>();
     for (const plan of ECCOperationsService.getActionPlans()) {
@@ -383,14 +425,14 @@ function AppWorkspaceContent() {
         scheduledMs < nextWindow.endMs
       );
     });
-  }, [allFlights, airlineFilter, terminalFilter, shiftFilter]);
+  }, [allFlights, airlineFilter, terminalFilter, shiftFilter, dxbClockMs]);
 
-  // Base filtered dataset before hideCompleted
+  // Base filtered dataset before hideCompleted (normal Live Feed path, strict TODAY-only)
   const baseFilteredFlights = useMemo(() => {
-    let result = allFlights;
+    let result = filterFlightsToDxbToday(allFlights, dxbClockMs);
     result = filterByAirline(result, airlineFilter);
     result = filterByTerminal(result, terminalFilter);
-    const shiftFiltered = filterByShift(result, shiftFilter);
+    const shiftFiltered = filterByShift(result, shiftFilter, dxbClockMs);
     if (afterShiftPlanFlights.length > 0) {
       const inShiftIds = new Set(shiftFiltered.map((f) => f.aodbUniqueField));
       result = [
@@ -400,11 +442,11 @@ function AppWorkspaceContent() {
     } else {
       result = shiftFiltered;
     }
-    if (isSearching) {
-      result = searchFlights(result, searchQuery);
+    if (dayFilter !== 'ALL') {
+      result = filterByDay(result, dayFilter);
     }
-    return result;
-  }, [allFlights, airlineFilter, terminalFilter, shiftFilter, afterShiftPlanFlights, searchQuery, isSearching]);
+    return filterFlightsToDxbToday(result, dxbClockMs);
+  }, [allFlights, airlineFilter, terminalFilter, shiftFilter, afterShiftPlanFlights, dayFilter, dxbClockMs]);
 
   // Count of completed (arrived + departed + overdue > threshold) flights matching active shift and filters
   const completedHiddenCount = useMemo(() => {
@@ -412,15 +454,16 @@ function AppWorkspaceContent() {
     return baseFilteredFlights.filter((f) => isCompletedFlight(f, Date.now(), threshold)).length;
   }, [baseFilteredFlights, store.operationalSettings.autoHideThresholdMinutes]);
 
-  // Filtered dataset applying hideCompleted rule & sorted by countdown (least countdown on top)
+  // Normal Live Feed dataset applying hideCompleted rule & sorted by countdown (least countdown on top).
+  // During search, the existing feed panels show today-only global search results instead.
   const filteredFlights = useMemo(() => {
+    if (isSearching) {
+      return sortFlightsByCountdown(searchResults);
+    }
     const threshold = store.operationalSettings.autoHideThresholdMinutes ?? 10;
-    // When actively searching for a flight/code, show all matching results (including completed) so user sees the flight
-    const activeOnly = isSearching
-      ? baseFilteredFlights
-      : filterCompletedFlights(baseFilteredFlights, hideCompleted, threshold);
+    const activeOnly = filterCompletedFlights(baseFilteredFlights, hideCompleted, threshold);
     return sortFlightsByCountdown(activeOnly);
-  }, [baseFilteredFlights, hideCompleted, isSearching, store.operationalSettings.autoHideThresholdMinutes]);
+  }, [isSearching, searchResults, baseFilteredFlights, hideCompleted, store.operationalSettings.autoHideThresholdMinutes]);
 
   // Module 1: Arrivals (reference-equality memoized)
   const arrivalFlights = useMemo(() => {
@@ -515,6 +558,7 @@ function AppWorkspaceContent() {
           completedHiddenCount={completedHiddenCount}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
+          suggestionFlights={searchSuggestionFlights}
           counts={counts}
           totalUnfilteredCount={allFlights.length}
           compact
@@ -523,6 +567,29 @@ function AppWorkspaceContent() {
 
       {/* Main Operations Canvas */}
       <main className="flex-1 w-full max-w-full min-w-0 px-2.5 pt-2.5 pb-20 sm:px-6 sm:py-4 overflow-x-hidden">
+        {isSearching &&
+          activeTab !== 'settings' &&
+          activeTab !== 'chat' &&
+          activeTab !== 'action_plan' && (
+          <div
+            role="status"
+            className="mb-3 flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-card)] text-xs"
+          >
+            <span className="text-[var(--theme-text)]">
+              <strong className="font-semibold">Search:</strong>{' '}
+              <span className="font-mono">{searchQuery}</span>
+              <span className="text-[var(--theme-text-secondary)]"> · Today only · {searchResults.length} {searchResults.length === 1 ? 'result' : 'results'}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="px-2.5 py-1 rounded-md border border-[var(--theme-border)] bg-[var(--theme-card-secondary)] hover:bg-[var(--theme-hover)] text-xs font-semibold text-[var(--theme-text)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+            >
+              Clear Search
+            </button>
+          </div>
+        )}
+
         {/* Gate Change Monitor alerts (inline in the page flow, never over header controls) */}
         <div id="gate-monitor-alert-slot" className="w-full max-w-full min-w-0" />
 
@@ -600,6 +667,7 @@ function AppWorkspaceContent() {
                       onQuickMap={handleOpenQuickMap}
                       isAoccOverview={true}
                       shiftFilter={shiftFilter}
+                      isGlobalSearchActive={isSearching}
                     />
                   </div>
                 )}
@@ -617,6 +685,7 @@ function AppWorkspaceContent() {
                       onQuickMap={handleOpenQuickMap}
                       isAoccOverview={true}
                       shiftFilter={shiftFilter}
+                      isGlobalSearchActive={isSearching}
                     />
                   </div>
                 )}
@@ -661,6 +730,7 @@ function AppWorkspaceContent() {
                   onQuickMap={handleOpenQuickMap}
                   isAoccOverview={false}
                   shiftFilter={shiftFilter}
+                  isGlobalSearchActive={isSearching}
                 />
               </div>
             )}
@@ -677,6 +747,7 @@ function AppWorkspaceContent() {
                   onQuickMap={handleOpenQuickMap}
                   isAoccOverview={false}
                   shiftFilter={shiftFilter}
+                  isGlobalSearchActive={isSearching}
                 />
               </div>
             )}

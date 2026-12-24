@@ -1,5 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { AirlineFilter, DayFilter, ShiftType, TerminalFilter } from '../types/flight';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { AirlineFilter, DayFilter, DxbRawFlight, ShiftType, TerminalFilter } from '../types/flight';
 import { useDXBTheme } from '../utils/themeSystem';
 import {
   Clock,
@@ -30,6 +30,7 @@ interface FilterBarProps {
   completedHiddenCount: number;
   searchQuery: string;
   onSearchChange: (query: string) => void;
+  suggestionFlights?: DxbRawFlight[];
   counts: {
     total: number;
     arrivals: number;
@@ -54,6 +55,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
   completedHiddenCount,
   searchQuery,
   onSearchChange,
+  suggestionFlights = [],
   counts,
   totalUnfilteredCount = counts.total,
   compact = false,
@@ -64,37 +66,104 @@ export const FilterBar: React.FC<FilterBarProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   const [localQuery, setLocalQuery] = useState<string>(searchQuery);
-  const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState(0);
 
-  // Keep local query in sync with external resets
+  // Clear the typed text when the committed search is cleared or reset externally.
   useEffect(() => {
-    setLocalQuery(searchQuery);
+    if (!searchQuery) {
+      setLocalQuery('');
+      setSuggestionsOpen(false);
+      setHighlightedIndex(0);
+    }
   }, [searchQuery]);
+
+  const suggestions = useMemo(() => {
+    const raw = localQuery.trim().toLowerCase();
+    if (!raw) return [];
+    const compact = raw.replace(/[^a-z0-9]/g, '');
+    if (!compact) return [];
+    const seen = new Set<string>();
+    const matches: DxbRawFlight[] = [];
+    for (const flight of suggestionFlights) {
+      const flightNumber = (flight.flightNumber || '').trim().toUpperCase();
+      const compactFlight = flightNumber.replace(/[^A-Z0-9]/g, '');
+      if (!compactFlight) continue;
+      const fields = [
+        flightNumber,
+        compactFlight,
+        flight.airlineName || '',
+        flight.airlineCode_iata || '',
+        flight.origin_iata || '',
+        flight.originName || '',
+        flight.destination_iata || '',
+        flight.destinationName || '',
+        flight.gateNumber || '',
+        flight.aircraftTerminal ? `T${flight.aircraftTerminal}` : '',
+      ];
+      const haystack = fields.join(' ').toLowerCase();
+      const matchesFlightNumber = compactFlight.includes(compact);
+      const matchesText = haystack.includes(raw);
+      if (!matchesFlightNumber && !matchesText) continue;
+      const key = `${compactFlight}-${flight.arrivalDepartureFlag || flight.aviation || ''}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      matches.push(flight);
+      if (matches.length >= 8) break;
+    }
+    return matches;
+  }, [localQuery, suggestionFlights]);
+
+  const commitSearch = (value: string) => {
+    const committed = value.trim();
+    if (!committed) return;
+    onSearchChange(committed);
+    setLocalQuery('');
+    setSuggestionsOpen(false);
+    setHighlightedIndex(0);
+  };
 
   const handleInputChange = (val: string) => {
     setLocalQuery(val);
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-    }
-    // Fast 50ms debounce for typing responsiveness and instant search
-    debounceTimerRef.current = setTimeout(() => {
-      onSearchChange(val);
-    }, 50);
+    setSuggestionsOpen(!!val.trim());
+    setHighlightedIndex(0);
   };
 
-  const handleClear = () => {
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
+  const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'ArrowDown') {
+      if (!suggestions.length) return;
+      event.preventDefault();
+      setSuggestionsOpen(true);
+      setHighlightedIndex((index) => (index + 1) % suggestions.length);
+    } else if (event.key === 'ArrowUp') {
+      if (!suggestions.length) return;
+      event.preventDefault();
+      setSuggestionsOpen(true);
+      setHighlightedIndex((index) => (index - 1 + suggestions.length) % suggestions.length);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      if (suggestionsOpen && suggestions[highlightedIndex]) {
+        commitSearch(suggestions[highlightedIndex].flightNumber);
+      } else {
+        commitSearch(localQuery);
+      }
+    } else if (event.key === 'Escape') {
+      setSuggestionsOpen(false);
     }
+  };
+
+  const handleClearInput = () => {
     setLocalQuery('');
-    onSearchChange('');
+    setSuggestionsOpen(false);
+    setHighlightedIndex(0);
   };
 
-  // Close dropdown on click outside
+  // Close dropdowns on click outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setOpenDropdown(null);
+        setSuggestionsOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -133,8 +202,9 @@ export const FilterBar: React.FC<FilterBarProps> = ({
     Boolean(searchQuery.trim());
 
   const handleResetFilters = () => {
-    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     setLocalQuery('');
+    setSuggestionsOpen(false);
+    setHighlightedIndex(0);
     onShiftChange('ALL');
     onAirlineChange('ALL');
     onTerminalChange('ALL');
@@ -163,20 +233,66 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             <input
               type="text"
               aria-label="Search flights"
+              aria-expanded={suggestionsOpen && suggestions.length > 0}
+              aria-controls="flight-search-suggestions"
+              aria-autocomplete="list"
+              autoComplete="off"
               value={localQuery}
               onChange={(e) => handleInputChange(e.target.value)}
+              onKeyDown={handleSearchKeyDown}
+              onFocus={() => { if (localQuery.trim()) setSuggestionsOpen(true); }}
               placeholder="Search flight, origin, gate..."
-              className="w-full rounded-lg pl-8 pr-7 py-1.5 text-xs focus:outline-none transition-all font-sans bg-[var(--theme-input)] border border-[var(--theme-border)] focus:border-[var(--theme-accent)] focus:ring-1 focus:ring-amber-400/30 text-[var(--theme-text)] placeholder-slate-400"
+              className="w-full rounded-lg pl-8 pr-7 py-1.5 text-xs focus:outline-none transition-colors font-sans bg-[var(--theme-input)] border border-[var(--theme-border)] focus:border-[var(--theme-accent)] focus:ring-1 focus:ring-amber-400/30 text-[var(--theme-text)] placeholder-slate-400"
             />
             {localQuery && (
               <button
-                onClick={handleClear}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] p-0.5 rounded transition-colors"
-                title="Clear search"
-                aria-label="Clear search"
+                type="button"
+                onClick={handleClearInput}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--theme-text-secondary)] hover:text-[var(--theme-text)] p-0.5 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                title="Clear input"
+                aria-label="Clear input"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
+            )}
+            {suggestionsOpen && localQuery.trim() && (
+              <div
+                id="flight-search-suggestions"
+                role="listbox"
+                aria-label="Flight search suggestions"
+                className="absolute left-0 right-0 mt-1.5 w-full max-h-72 overflow-y-auto bg-[var(--theme-modal)] border border-[var(--theme-border)] text-[var(--theme-text)] rounded-xl shadow-2xl p-1.5 z-[100]"
+              >
+                {suggestions.length > 0 ? (
+                  suggestions.map((flight, index) => {
+                    const isHighlighted = index === highlightedIndex;
+                    const route = flight.arrivalDepartureFlag === 'A' || flight.aviation === 'arrival'
+                      ? [flight.origin_iata, flight.destination_iata].filter(Boolean).join(' - ')
+                      : [flight.destination_iata, flight.origin_iata].filter(Boolean).join(' - ');
+                    return (
+                      <button
+                        key={`${flight.aodbUniqueField}-${index}`}
+                        type="button"
+                        role="option"
+                        aria-selected={isHighlighted}
+                        onMouseEnter={() => setHighlightedIndex(index)}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => commitSearch(flight.flightNumber)}
+                        className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
+                          isHighlighted ? 'bg-[var(--theme-hover)]' : 'hover:bg-[var(--theme-hover)]'
+                        }`}
+                      >
+                        <span className="font-mono font-bold text-[var(--theme-text)] shrink-0">{flight.flightNumber}</span>
+                        <span className="truncate text-[var(--theme-text-secondary)] min-w-0 flex-1">{flight.airlineName}</span>
+                        <span className="font-mono text-[10px] text-[var(--theme-text-secondary)] shrink-0">
+                          {[route, flight.aircraftTerminal ? `T${flight.aircraftTerminal}` : ''].filter(Boolean).join(' · ')}
+                        </span>
+                      </button>
+                    );
+                  })
+                ) : (
+                  <div className="px-2.5 py-2 text-xs text-[var(--theme-text-secondary)]">No matching flights today</div>
+                )}
+              </div>
             )}
           </div>
 

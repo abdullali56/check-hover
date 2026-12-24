@@ -195,9 +195,9 @@ assert(
 );
 
 // 5. Static Scope & Layout Audit on Source Files
-const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf-8');
-const arrivalsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/ArrivalsPanel.tsx'), 'utf-8');
-const departuresSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/DeparturesPanel.tsx'), 'utf-8');
+const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf-8').replace(/\r\n/g, '\n');
+const arrivalsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/ArrivalsPanel.tsx'), 'utf-8').replace(/\r\n/g, '\n');
+const departuresSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/DeparturesPanel.tsx'), 'utf-8').replace(/\r\n/g, '\n');
 
 assert(
   appSrc.includes("activeTab === 'all'") &&
@@ -251,7 +251,7 @@ assert(
   'DeparturesPanel standalone Status branch preserves original inline flex-wrap layout untouched'
 );
 
-const gridComponentSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/AoccFilterGrid.tsx'), 'utf-8');
+const gridComponentSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/AoccFilterGrid.tsx'), 'utf-8').replace(/\r\n/g, '\n');
 assert(
   !gridComponentSrc.includes('overflow-x-auto') &&
     gridComponentSrc.includes('CheckSquare') &&

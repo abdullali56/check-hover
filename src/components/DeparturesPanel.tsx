@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { DepartureConcourse, DxbRawFlight, ShiftType } from '../types/flight';
-import { compareFlightCountdown, getActualDepartureTime, getCountdownTierStyle, getFlightAfterShiftStatus, getFlightCountdown, getGateDisplay, getScheduledDepartureTime, getTerminalDisplay, parseDxbFlightDateTime, formatCustomCountdown, filterCompletedFlights, formatFlightStatusDisplay, getFlightGateConflict, cleanGateOrStand, sortFlightsByCountdown, formatFlightNumber, isCancelledFlight, getCancelledTime } from '../utils/flightUtils';
+import { compareFlightCountdown, getActualDepartureTime, getCountdownTierStyle, getFlightAfterShiftStatus, getFlightCountdown, getGateDisplay, getScheduledDepartureTime, getTerminalDisplay, parseDxbFlightDateTime, formatCustomCountdown, filterCompletedFlights, formatFlightStatusDisplay, getFlightGateConflict, cleanGateOrStand, sortFlightsByCountdown, formatFlightNumber, isCancelledFlight, getCancelledTime, isFlightOutsideSelectedShift } from '../utils/flightUtils';
 import { resolveDepartureMapping } from '../utils/standGateMapping';
 import { StandGateStore, useStandGateStore } from '../utils/standGateStore';
 import { EmptyOrUnavailable } from './EmptyOrUnavailable';
@@ -31,6 +31,7 @@ interface DeparturesPanelProps {
   onQuickMap?: (stand?: string, gate?: string, direction?: 'Arrival' | 'Departure', flightNumber?: string) => void;
   isAoccOverview?: boolean;
   shiftFilter?: ShiftType;
+  isGlobalSearchActive?: boolean;
 }
 
 const DEPARTURE_CONCOURSES: DepartureConcourse[] = ['A', 'B', 'C', 'D', 'Terminal 2'];
@@ -57,6 +58,7 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
   onQuickMap,
   isAoccOverview = false,
   shiftFilter = 'CURRENT',
+  isGlobalSearchActive = false,
 }) => {
   const store = useStandGateStore();
   const showAutoPlacardWidget = isAoccOverview
@@ -367,10 +369,11 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
   // Apply hide completed & overdue filtering (default +10m threshold) if hideDeparted is enabled
   const autoHideThreshold = store.operationalSettings.autoHideThresholdMinutes ?? 10;
   const activeFlights = useMemo(() => {
+    if (isGlobalSearchActive) return flights;
     return hideDeparted
       ? filterCompletedFlights(flights, true, autoHideThreshold, now)
       : flights;
-  }, [flights, hideDeparted, autoHideThreshold, now]);
+  }, [flights, hideDeparted, autoHideThreshold, now, isGlobalSearchActive]);
 
   // Dynamic available statuses from active departures
   const availableStatuses = useMemo(() => {
@@ -413,6 +416,7 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
 
   // Filter by Concourse (A, B, C) strictly by Gate, and Flight Status, or Show Loaded Only
   const filteredFlights = useMemo(() => {
+    if (isGlobalSearchActive) return activeFlights;
     if (showLoadedOnly) {
       return flights.filter((f) => getAddedSlotIndices(f).length > 0);
     }
@@ -437,7 +441,7 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
       }
       return true;
     });
-  }, [flights, activeFlights, showLoadedOnly, selectedConcourses, selectedStatuses, activePlacardState.flights]);
+  }, [flights, activeFlights, showLoadedOnly, selectedConcourses, selectedStatuses, activePlacardState.flights, isGlobalSearchActive]);
 
   // Sort departures accurately - default by less countdown on top
   const sortedFlights = useMemo(() => {
@@ -1440,15 +1444,17 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
                       </div>
                       {(() => {
                         const afterShift = getFlightAfterShiftStatus(flight, shiftFilter);
-                        if (!afterShift.isAfterShift) return null;
+                        const outsideShift = isGlobalSearchActive && isFlightOutsideSelectedShift(flight, shiftFilter);
+                        const showOutside = isGlobalSearchActive ? outsideShift : afterShift.isAfterShift;
+                        if (!showOutside) return null;
                         return (
                           <div className="mt-0.5">
                             <span
-                              title={afterShift.message}
+                              title={outsideShift ? 'This flight operates in a different shift today.' : afterShift.message}
                               className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border border-amber-500/40 bg-amber-500/15 text-amber-500 whitespace-nowrap"
                             >
                               <Clock className="w-2.5 h-2.5 shrink-0" />
-                              <span>Departs after {afterShift.boundaryClock}</span>
+                              <span>{outsideShift ? 'OUTSIDE CURRENT SHIFT' : `Departs after ${afterShift.boundaryClock}`}</span>
                             </span>
                           </div>
                         );
@@ -1574,7 +1580,9 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
                   <div className="flex flex-col items-center justify-center gap-2">
                     <Filter className="w-6 h-6 text-[var(--theme-text-secondary)]" />
                     <span className="font-sans font-semibold text-[var(--theme-text-secondary)]">
-                      {flights.length === 0
+                      {isGlobalSearchActive
+                        ? 'Flight Not Found'
+                        : flights.length === 0
                         ? 'No live departures matching active shift or airline filters.'
                         : `No departures matching Gate Concourse "${activeConcourseLabel}" and status "${activeStatusLabel}".`}
                     </span>
@@ -1910,7 +1918,9 @@ const DeparturesPanelComponent: React.FC<DeparturesPanelProps> = ({
           <div className="p-8 text-center text-[var(--theme-text-secondary)] font-mono text-xs">
             <Filter className="w-6 h-6 text-[var(--theme-text-secondary)] mx-auto mb-2" />
             <p className="font-sans font-semibold text-[var(--theme-text-secondary)]">
-              {flights.length === 0
+              {isGlobalSearchActive
+                ? 'Flight Not Found'
+                : flights.length === 0
                 ? 'No live departures matching active shift or airline filters.'
                 : `No departures matching Gate Concourse "${activeConcourseLabel}" and status "${activeStatusLabel}".`}
             </p>
